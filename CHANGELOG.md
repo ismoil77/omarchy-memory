@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.5
+
+- Each process is read through one open `/proc/PID` directory: its name, memory and start time in
+  the list (`apps.py`, `breakdown.sh`), and in `kill_group.py` the check and the signal itself. A
+  PID reused in the middle of a scan can no longer lend its start time to the row of the process
+  that had the number before.
+
 ## 2.1.4
 
 - Stop and Force act on the processes captured at the first click, never on a name. Every row

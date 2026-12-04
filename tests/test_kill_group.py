@@ -14,25 +14,43 @@ class PidReuse(unittest.TestCase):
     def setUp(self):
         self.kid = subprocess.Popen(["sleep", "60"])
         self.addCleanup(lambda: self.kid.poll() is None and self.kid.kill())
-        self.start = kill_group.start_time(self.kid.pid)
+        fd = kill_group.open_process(self.kid.pid)
+        self.start = kill_group.snapshot(fd)[2]
+        os.close(fd)
         self.ids = {self.kid.pid: self.start}
         self.name = "%d:%d" % (self.kid.pid, self.start)
 
-    def test_a_process_that_ends_after_the_check_started_is_not_signalled_by_number(self):
-        # The process ends (and is reaped, so its PID is free for reuse) while
-        # its name is being read; the name still comes back as a match. A
-        # signal sent to the number could now hit whoever got that PID.
-        real_kill = os.kill  # the test's own way to end the process; os.kill is trapped below
+    def test_a_process_that_ends_after_the_check_is_not_signalled_by_number(self):
+        # The process ends (and is reaped, so its PID is free for reuse) right
+        # after its name and start time were read and found to match. A signal
+        # sent to the number could now hit whoever got that PID.
+        real_kill, real_snapshot = os.kill, kill_group.snapshot  # os.kill is trapped below
 
-        def gone_then_match(pid, proc="/proc"):
-            real_kill(pid, signal.SIGKILL)
+        def match_then_gone(fd):
+            seen = real_snapshot(fd)
+            real_kill(self.kid.pid, signal.SIGKILL)
             self.kid.wait()
-            return "sleep"
+            return seen
 
-        with mock.patch.object(kill_group, "row_name", gone_then_match), \
-                mock.patch.object(kill_group, "start_time", return_value=self.start), \
+        with mock.patch.object(kill_group, "snapshot", match_then_gone), \
                 mock.patch.object(os, "kill", side_effect=AssertionError("signalled by PID number")):
             self.assertEqual(kill_group.signal_group("sleep", signal.SIGTERM, self.ids), ([], 0, []))
+
+    def test_what_is_checked_and_what_is_signalled_is_one_handle(self):
+        # No second lookup of the PID between the check and the signal.
+        opened, signalled = [], []
+        real_open = kill_group.open_process
+
+        def opening(pid, proc="/proc"):
+            opened.append(real_open(pid, proc))
+            return opened[-1]
+
+        with mock.patch.object(kill_group, "open_process", opening), \
+                mock.patch.object(signal, "pidfd_send_signal", lambda fd, sig: signalled.append(fd)), \
+                mock.patch.object(os, "pidfd_open", side_effect=AssertionError("a second handle"), create=True):
+            kill_group.signal_group("sleep", signal.SIGTERM, self.ids)
+        self.assertEqual(signalled, opened)
+        self.assertEqual(len(opened), 1)
 
     def test_a_live_listed_process_is_signalled_through_its_pidfd(self):
         with mock.patch.object(os, "kill", side_effect=AssertionError("signalled by PID number")):
@@ -66,8 +84,8 @@ class Arguments(unittest.TestCase):
 
     def test_without_pidfds_nothing_is_signalled(self):
         with mock.patch.object(kill_group, "signal_group", side_effect=AssertionError("signalled")), \
-                mock.patch.object(kill_group.os, "pidfd_open", create=True) as p:
-            del kill_group.os.pidfd_open
+                mock.patch.object(kill_group.signal, "pidfd_send_signal", create=True):
+            del kill_group.signal.pidfd_send_signal
             self.assertEqual(kill_group.main(["x", "TERM", "12:5"]), 3)
 
 

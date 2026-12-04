@@ -9,7 +9,9 @@ Prints one JSON object, no human words:
 
 "ids" names the row's processes as PID:START (START: the start time, field 22
 of /proc/PID/stat). A PID alone is reused by the kernel; the pair is not. Stop
-acts on these pairs, never on the name.
+acts on these pairs, never on the name. The name, the memory and the start time
+of a process are read through one open /proc/PID directory (see snapshot), so
+a pair never carries the start time of another process than the one counted.
 
   apps.py [TOP]      TOP rows (default 10, at most 50)
 
@@ -39,14 +41,32 @@ def status_kb(text, key):
         return 0
 
 
-def start_time(pid, proc="/proc"):
-    """Clock ticks since boot at which the process started, or None (gone)."""
+def snapshot(fd):
+    """(cmdline, status text, start time) of the process behind `fd`, an open
+    /proc/PID directory.
+
+    A PID is a number the kernel hands to a new process once the old one is
+    gone, so three reads of /proc/PID/... by number may describe two different
+    processes. The open directory stays with the process it was opened for:
+    once that process ends every read through it fails (ESRCH). All three
+    values therefore belong to one process, or OSError is raised."""
+    def read(name):
+        with open(name, "rb", opener=lambda path, flags: os.open(path, flags, dir_fd=fd)) as f:
+            return f.read()
+    cmdline = read("cmdline")
+    status = read("status").decode("utf-8", "replace")
     try:
-        with open(os.path.join(proc, str(pid), "stat")) as f:
-            # The name (field 2) may hold spaces and brackets: count from its end.
-            return int(f.read().rsplit(") ", 1)[1].split()[19])
-    except (OSError, IndexError, ValueError):
-        return None
+        # Field 22, clock ticks since boot. The name (field 2) may hold
+        # spaces and brackets: count from its end.
+        start = int(read("stat").rsplit(b") ", 1)[1].split()[19])
+    except (IndexError, ValueError):
+        start = None
+    return cmdline, status, start
+
+
+def open_process(pid, proc="/proc"):
+    """The /proc/PID directory, opened; the caller closes it. OSError if gone."""
+    return os.open(os.path.join(proc, str(pid)), os.O_RDONLY | os.O_DIRECTORY)
 
 
 def collect(proc="/proc"):
@@ -55,12 +75,15 @@ def collect(proc="/proc"):
         if not pid.isdigit():
             continue
         try:
-            with open(os.path.join(proc, pid, "cmdline"), "rb") as f:
-                cmdline = f.read()
-            with open(os.path.join(proc, pid, "status")) as f:
-                status = f.read()
+            fd = open_process(pid, proc)
+        except OSError:
+            continue  # gone
+        try:
+            cmdline, status, start = snapshot(fd)
         except OSError:
             continue  # gone, or not ours to read
+        finally:
+            os.close(fd)
         if not cmdline:
             continue  # kernel thread
         rss = status_kb(status, "VmRSS:")
@@ -71,7 +94,6 @@ def collect(proc="/proc"):
         g["rss"] += rss
         g["swap"] += status_kb(status, "VmSwap:")
         g["count"] += 1
-        start = start_time(pid, proc)
         if start is not None:
             g["ids"].append("%s:%d" % (pid, start))
     return sorted(groups.values(), key=lambda g: g["rss"], reverse=True)

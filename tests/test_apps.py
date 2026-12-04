@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import apps  # noqa: E402
@@ -15,6 +16,8 @@ def proc(root, pid, cmdline, rss, swap=0):
         f.write(cmdline)
     with open(os.path.join(d, "status"), "w") as f:
         f.write("Name:\tx\nVmRSS:\t%d kB\nVmSwap:\t%d kB\n" % (rss, swap))
+    with open(os.path.join(d, "stat"), "w") as f:  # start time (field 22) = the PID
+        f.write("%d (x) %s\n" % (pid, " ".join(["S"] + ["0"] * 18 + [str(pid)])))
 
 
 class Apps(unittest.TestCase):
@@ -37,13 +40,36 @@ class Apps(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             proc(root, 1, b"node\0a.js\0", 300)
             proc(root, 2, b"node\0b.js\0", 100)
-            proc(root, 3, b"node\0c.js\0", 100)            # no stat: gone meanwhile, not listed
             for pid, comm, start in ((1, "node", 111), (2, "a) R (b", 222)):  # a name may hold ") "
                 rest = ["S"] + ["0"] * 18 + [str(start)] + ["0"] * 5
                 with open(os.path.join(root, str(pid), "stat"), "w") as f:
                     f.write("%d (%s) %s\n" % (pid, comm, " ".join(rest)))
             out = apps.collect(root)
         self.assertEqual(sorted(out[0]["ids"]), ["1:111", "2:222"])
+
+    def test_a_pid_reused_during_the_scan_does_not_mix_two_processes(self):
+        # Right after PID 1 was opened it ends and "other" gets the number.
+        # The row must describe one process: the old one with its own start
+        # time (as here, where the old directory can still be read), or none.
+        def stat(root, pid, start):
+            with open(os.path.join(root, str(pid), "stat"), "w") as f:
+                f.write("%d (x) %s\n" % (pid, " ".join(["S"] + ["0"] * 18 + [str(start)])))
+
+        with tempfile.TemporaryDirectory() as root:
+            proc(root, 1, b"node\0a.js\0", 300)
+            stat(root, 1, 111)
+            real_open = apps.open_process
+
+            def reused(pid, base="/proc"):
+                fd = real_open(pid, base)
+                os.rename(os.path.join(root, "1"), os.path.join(root, "old"))
+                proc(root, 1, b"other\0", 5)
+                stat(root, 1, 999)
+                return fd
+
+            with mock.patch.object(apps, "open_process", reused):
+                out = apps.collect(root)
+        self.assertEqual([(g["name"], g["rss"], g["ids"]) for g in out], [("node", 300, ["1:111"])])
 
     def test_app_name(self):
         self.assertEqual(apps.app_name(b"/usr/bin/python3\0x.py"), "python3")

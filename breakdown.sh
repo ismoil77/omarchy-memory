@@ -13,15 +13,28 @@
 # Prints: rss_kb \t count \t label \t pids   (sorted by rss, largest first)
 # Each of pids is PID:START (start time, field 22 of /proc/PID/stat): the pair
 # names one process even after the kernel hands the number to another.
+#
+# ps only proposes PIDs. Each one is then entered (cd /proc/PID) and its name,
+# memory, arguments, folder and start time are all read through that directory.
+# It stays with the process it was entered for (reads fail once that process
+# ends), so one line never mixes two processes that had the same number.
 
 name=$1
 [ -n "$name" ] || { echo "breakdown.sh: no name given" >&2; exit 2; }
 
-ps -eo pid=,rss=,args= | want=$name awk '$2 > 0 { n = $3; sub(/.*\//, "", n); sub(/:$/, "", n); if (n == ENVIRON["want"]) print $1, $2 }' |
-while read -r pid rss; do
+nl='
+'
+ps -eo pid=,rss=,args= | want=$name awk '$2 > 0 { n = $3; sub(/.*\//, "", n); sub(/:$/, "", n); if (n == ENVIRON["want"]) print $1 }' |
+while read -r pid; do
+  cd "/proc/$pid" 2>/dev/null || continue
   # Chromium rewrites its argv into one space-separated string, so split on spaces too.
-  args=$(tr '\0 ' '\n\n' < "/proc/$pid/cmdline" 2>/dev/null) || continue
-  dir=$(readlink "/proc/$pid/cwd" 2>/dev/null)
+  args=$(tr '\0 ' '\n\n' < cmdline 2>/dev/null) || continue
+  # ps looked the PID up on its own: check the name again on the entered process.
+  n=${args%%"$nl"*}; n=${n##*/}; n=${n%:}
+  [ "$n" = "$name" ] || continue
+  rss=$(awk '/^VmRSS:/ { print $2 }' status 2>/dev/null)
+  [ "${rss:-0}" -gt 0 ] 2>/dev/null || continue
+  dir=$(readlink cwd 2>/dev/null)
   # First line: Chromium process type (or empty). Then up to 4 non-flag arguments.
   info=$(printf '%s\n' "$args" | awk '
     NR == 1 { next }
@@ -50,7 +63,7 @@ while read -r pid rss; do
         fi
         case $a in /*) f=$a ;; *) f="$dir/$a" ;; esac
         # /proc/PID/root also finds scripts inside containers.
-        if [ -z "$dir" ] || { [ -f "$f" ] || [ -f "/proc/$pid/root$f" ]; } 2>/dev/null; then
+        if [ -z "$dir" ] || { [ -f "$f" ] || [ -f "root$f" ]; } 2>/dev/null; then
           found=${a##*/}
         fi
       done
@@ -62,7 +75,7 @@ while read -r pid rss; do
   [ -n "$label" ] || label="(main)"
   # Each tab is its own line so one heavy tab can be stopped alone.
   [ "$label" = tab ] && label="tab · pid $pid"
-  stat=$(cat "/proc/$pid/stat" 2>/dev/null) || continue
+  stat=$(cat stat 2>/dev/null) || continue
   # After the name (it may hold spaces): field 3 is first, the start time is 20th.
   set -- ${stat##*) }
   printf '%s\t%s\t%s\n' "$rss" "$pid:${20}" "$label"
