@@ -29,22 +29,29 @@ class PidReuse(unittest.TestCase):
 
         with mock.patch.object(kill_group, "row_name", gone_then_match), \
                 mock.patch.object(os, "kill", side_effect=AssertionError("signalled by PID number")):
-            self.assertEqual(kill_group.signal_group("sleep", signal.SIGTERM, {self.kid.pid}), (0, 0, []))
+            self.assertEqual(kill_group.signal_group("sleep", signal.SIGTERM, {self.kid.pid: kill_group.start_time(self.kid.pid)}), (0, 0, []))
 
     def test_a_live_process_of_the_row_is_signalled_through_its_pidfd(self):
         with mock.patch.object(os, "kill", side_effect=AssertionError("signalled by PID number")):
-            self.assertEqual(kill_group.signal_group("sleep", signal.SIGTERM, {self.kid.pid}), (1, 0, []))
+            self.assertEqual(kill_group.signal_group("sleep", signal.SIGTERM, {self.kid.pid: kill_group.start_time(self.kid.pid)}), (1, 0, []))
         self.assertEqual(self.kid.wait(timeout=5), -signal.SIGTERM)
 
     def test_a_pid_that_now_belongs_to_another_program_is_left_alone(self):
-        self.assertEqual(kill_group.signal_group("not-sleep", signal.SIGKILL, {self.kid.pid}), (0, 0, []))
+        self.assertEqual(kill_group.signal_group("not-sleep", signal.SIGKILL, {self.kid.pid: kill_group.start_time(self.kid.pid)}), (0, 0, []))
+        self.assertIsNone(self.kid.poll())
+
+
+    def test_a_reused_pid_under_the_same_name_is_left_alone(self):
+        # Same number, same program name, another start time: not the listed process.
+        stale = {self.kid.pid: kill_group.start_time(self.kid.pid) - 1}
+        self.assertEqual(kill_group.signal_group("sleep", signal.SIGKILL, stale), (0, 0, []))
         self.assertIsNone(self.kid.poll())
 
 
 class Arguments(unittest.TestCase):
     def test_bad_arguments_signal_nothing(self):
         with mock.patch.object(kill_group, "signal_group", side_effect=AssertionError("signalled")):
-            for argv in ([], ["", "TERM"], ["x", "BOGUS"], ["x", "TERM", "12", "-1"], ["x", "TERM", "abc"]):
+            for argv in ([], ["", "TERM"], ["x", "BOGUS"], ["x", "TERM", "12:5", "-1"], ["x", "TERM", "abc"], ["x", "TERM", "12"]):
                 self.assertEqual(kill_group.main(argv), 2, argv)
 
     def test_without_pidfds_nothing_is_signalled(self):

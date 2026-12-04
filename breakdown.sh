@@ -11,6 +11,8 @@
 #     folder it runs in (/proc/PID/cwd), e.g. "vite · amberflip".
 #
 # Prints: rss_kb \t count \t label \t pids   (sorted by rss, largest first)
+# Each of pids is PID:START (start time, field 22 of /proc/PID/stat): the pair
+# names one process even after the kernel hands the number to another.
 
 name=$1
 [ -n "$name" ] || { echo "breakdown.sh: no name given" >&2; exit 2; }
@@ -60,5 +62,8 @@ while read -r pid rss; do
   [ -n "$label" ] || label="(main)"
   # Each tab is its own line so one heavy tab can be stopped alone.
   [ "$label" = tab ] && label="tab · pid $pid"
-  printf '%s\t%s\t%s\n' "$rss" "$pid" "$label"
+  stat=$(cat "/proc/$pid/stat" 2>/dev/null) || continue
+  # After the name (it may hold spaces): field 3 is first, the start time is 20th.
+  set -- ${stat##*) }
+  printf '%s\t%s\t%s\n' "$rss" "$pid:${20}" "$label"
 done | awk -F '\t' '{ r[$3] += $1; c[$3]++; p[$3] = p[$3] " " $2 } END { for (k in r) printf "%d\t%d\t%s\t%s\n", r[k], c[k], k, substr(p[k], 2) }' | sort -rn

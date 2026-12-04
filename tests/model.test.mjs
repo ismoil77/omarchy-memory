@@ -161,8 +161,8 @@ test("stop states and breakdown lines", () => {
   assert.equal(M.killStatus(en, { phase: "denied", owners: "root" }), "Not allowed · system (root)")
   assert.equal(M.killStatus(ru, { phase: "partial", signalled: 2, denied: 1, owners: "bob" }), "Остановлено 2 · 1 без прав, bob")
   assert.equal(M.killStatus(en, null), "")
-  const b = M.parseBreakdown("719000\t3\tgeounit\t11 12 13\n5\t1\tjunk\tnope\n")
-  assert.deepEqual(plain(b), [{ rssKb: 719000, count: 3, name: "geounit", pids: ["11", "12", "13"] }])
+  const b = M.parseBreakdown("719000\t3\tgeounit\t11:5 12:6 13:7\n5\t1\tjunk\tnope\n9\t1\tbare\t14\n")
+  assert.deepEqual(plain(b), [{ rssKb: 719000, count: 3, name: "geounit", pids: ["11:5", "12:6", "13:7"] }])
 })
 
 test("+ / - walk the presets from any count", () => {

@@ -252,7 +252,7 @@ function isGrowing(name, nowKb, snapshots, nowMs) {
   return false
 }
 
-// breakdown.sh lines: "rss_kb\tcount\tlabel\tpids" -> { rssKb, count, name, pids: [..] }
+// breakdown.sh lines: "rss_kb\tcount\tlabel\tpids" -> { rssKb, count, name, pids: ["PID:START", ..] }
 function parseBreakdown(raw) {
   var list = []
   var lines = String(raw || "").split("\n")
@@ -260,7 +260,7 @@ function parseBreakdown(raw) {
     var parts = lines[i].split("\t")
     if (parts.length < 4) continue
     var rss = Number(parts[0])
-    var pids = parts[3].trim().split(" ").filter(function(p) { return /^[0-9]+$/.test(p) })
+    var pids = parts[3].trim().split(" ").filter(function(p) { return /^[0-9]+:[0-9]+$/.test(p) })
     if (!isFinite(rss) || pids.length === 0) continue
     list.push({ rssKb: rss, count: Number(parts[1]) || pids.length, name: parts[2], pids: pids })
   }

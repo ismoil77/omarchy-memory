@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.3
+
+- Stop on an inner line of the expanded list is bound to the processes the line was drawn from: each
+  is named by its PID and start time, and a process is signalled only while it still has both. A PID
+  reused before the handle is opened, even by a program of the same name, is left alone.
+
 ## 2.1.2
 
 - Stop and Force signal through a pidfd (`kill_group.py` replaces `kill-group.sh`): each process is

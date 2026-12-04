@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url"
 const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../kill_group.py")
 const run = (...args) => spawnSync("python3", [script, ...args], { encoding: "utf8" }).stdout.replace(/\n$/, "").split("\t")
 const wait = (ms) => new Promise(r => setTimeout(r, ms))
+// PID:START, as breakdown.sh names a process.
+const started = (pid) => Number(fs.readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").pop().split(" ")[19])
+const id = (pid) => pid + ":" + started(pid)
 
 // A program under a name nothing else uses, so the row is ours alone: a link to
 // python3 (a copy of `sleep` is no good, on some systems it is one multi-call
@@ -124,7 +127,7 @@ test("with PIDs, only those of the row's processes are signalled, and a foreign 
   const stranger = spawn(other.bin, nap)
   await wait(400)
   // The stranger's PID is in the list (a reused PID): it is not one of the row's processes.
-  const [name, ok] = run("memtest-pids", "TERM", String(kids[0].pid), String(stranger.pid))
+  const [name, ok] = run("memtest-pids", "TERM", id(kids[0].pid), id(stranger.pid))
   assert.deepEqual([name, ok], ["memtest-pids", "1"])
   await wait(400)
   assert.equal(kids[0].signalCode, "SIGTERM")
@@ -132,4 +135,19 @@ test("with PIDs, only those of the row's processes are signalled, and a foreign 
   assert.equal(stranger.signalCode, null)
   kids[1].kill(); stranger.kill()
   fs.rmSync(dir, { recursive: true }); fs.rmSync(other.dir, { recursive: true })
+})
+
+test("a PID whose start time differs from the listed one is left alone, same name or not", async () => {
+  // What a reused PID looks like: the number and the program name still match,
+  // only the start time tells that this is not the process the line showed.
+  const { dir, bin } = fixture("memtest-reuse")
+  const kid = spawn(bin, nap)
+  await wait(400)
+  assert.deepEqual(run("memtest-reuse", "TERM", kid.pid + ":" + (started(kid.pid) - 1)), ["memtest-reuse", "0", "0", ""])
+  await wait(200)
+  assert.equal(kid.signalCode, null)
+  assert.equal(spawnSync("python3", [script, "memtest-reuse", "TERM", String(kid.pid)]).status, 2) // a bare PID names no process
+  assert.equal(kid.signalCode, null)
+  kid.kill("SIGKILL")
+  fs.rmSync(dir, { recursive: true })
 })

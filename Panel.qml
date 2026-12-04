@@ -328,8 +328,8 @@ Panel {
     if (changed) killStates = next
   }
 
-  // The PIDs are up to 9 s old: kill_group.py looks the app's processes up
-  // again and signals only those of them that are in this list.
+  // The list is up to 9 s old. Each entry is PID:START (the start time), so
+  // kill_group.py signals only the very processes the line was drawn from.
   function stopPids(pids) {
     subArmed = ""
     if (subKillProc.running || expanded === "") return
