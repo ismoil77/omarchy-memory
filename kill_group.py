@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""Signal every process in one row of the popup's list.
+"""Signal the processes a row of the popup's list was drawn from.
 
-  kill_group.py NAME SIGNAL [PID:START...]     (SIGNAL: TERM or KILL)
+  kill_group.py NAME SIGNAL PID:START...     (SIGNAL: TERM or KILL)
 
-Rows group by basename of argv[0] (apps.app_name), so the processes are looked
-up again here instead of trusting a list that may be seconds old.
-
-An inner line of the popup names its processes as PID:START, START being the
-process's start time (field 22 of /proc/PID/stat, as breakdown.sh prints it).
-Only a process that still has both is signalled: a PID that was reused since
-the list was drawn has another start time, even under the same program name.
+A process is named by PID:START, START being its start time (field 22 of
+/proc/PID/stat), as apps.py and breakdown.sh print it. The popup passes the
+pairs of the row as it was when the user pressed the first button, and for
+Force the pairs that Stop really signalled. Nothing is ever looked up by name:
+a program started later, or restarted under the same name, is not in the list.
 
 A PID is only a number, and the kernel reuses it once its process is gone.
-So each process is first held by a pidfd, then its name is read, then the
-signal goes through that pidfd: it can reach only the process whose name was
-checked. If that process ends in between, the signal reaches nothing.
+So each process is first held by a pidfd, then its name and start time are
+read, then the signal goes through that pidfd. A PID that went to another
+process has another start time (and maybe another name) and is skipped; a
+process that ends after the check is not signalled at all.
 
 Nothing is filtered by owner: the kernel decides what may be signalled. A
 refused signal (EPERM) is reported with the owner of the process.
 
-Prints: NAME \\t signalled \\t denied \\t owners-of-denied (space separated)
-An empty NAME, a SIGNAL other than TERM/KILL or an argument that is not
-PID:START signals nothing, prints nothing and exits 2. A system without pidfds
-(Linux before 5.3, Python before 3.9) signals nothing and exits 3.
+Prints: NAME \\t signalled \\t denied \\t owners-of-denied \\t signalled PID:START
+(owners and pairs space separated)
+An empty NAME, a SIGNAL other than TERM/KILL, no PID:START or an argument of
+another form signals nothing, prints nothing and exits 2. A system without
+pidfds (Linux before 5.3, Python before 3.9) signals nothing and exits 3.
 """
 import os
 import pwd
@@ -30,7 +30,7 @@ import re
 import signal
 import sys
 
-from apps import app_name, status_kb
+from apps import app_name, start_time, status_kb
 
 SIGNALS = {"TERM": signal.SIGTERM, "KILL": signal.SIGKILL}
 
@@ -49,16 +49,6 @@ def row_name(pid, proc="/proc"):
     return app_name(cmdline)
 
 
-def start_time(pid, proc="/proc"):
-    """Clock ticks since boot at which the process started, or None (gone)."""
-    try:
-        with open(os.path.join(proc, str(pid), "stat")) as f:
-            # The name (field 2) may hold spaces and brackets: count from its end.
-            return int(f.read().rsplit(") ", 1)[1].split()[19])
-    except (OSError, IndexError, ValueError):
-        return None
-
-
 def owner(pid, proc="/proc"):
     try:
         uid = os.stat(os.path.join(proc, str(pid))).st_uid
@@ -70,29 +60,23 @@ def owner(pid, proc="/proc"):
         return str(uid)
 
 
-def signal_group(name, sig, only=None, proc="/proc"):
-    """`only`: {pid: start time} of the processes to signal, None for the whole row.
-    Returns (signalled, denied, owners of the denied)."""
-    ok = denied = 0
+def signal_group(name, sig, ids, proc="/proc"):
+    """`ids`: {pid: start time} of the processes to signal.
+    Returns (signalled PID:START list, denied, owners of the denied)."""
+    done = []
+    denied = 0
     owners = []
-    for entry in os.listdir(proc):
-        if not entry.isdigit():
-            continue
-        pid = int(entry)
-        if pid == os.getpid() or (only is not None and pid not in only):
-            continue
+    for pid, start in ids.items():
         try:
             fd = os.pidfd_open(pid)
         except OSError:
             continue  # gone already
         try:
             # Read after the pidfd is held: see the module text.
-            if row_name(pid, proc) != name:
-                continue
-            if only is not None and start_time(pid, proc) != only[pid]:
+            if row_name(pid, proc) != name or start_time(pid, proc) != start:
                 continue  # the number went to another process
             signal.pidfd_send_signal(fd, sig)
-            ok += 1
+            done.append("%d:%d" % (pid, start))
         except PermissionError:
             denied += 1
             who = owner(pid, proc)
@@ -102,21 +86,20 @@ def signal_group(name, sig, only=None, proc="/proc"):
             pass  # ended in between: nothing to report
         finally:
             os.close(fd)
-    return ok, denied, owners
+    return done, denied, owners
 
 
 def main(argv):
     name = argv[0] if argv else ""
     sig = SIGNALS.get(argv[1] if len(argv) > 1 else "TERM")
-    if not name or sig is None or not all(re.fullmatch(r"\d+:\d+", a) for a in argv[2:]):
-        print("kill_group.py: usage: NAME TERM|KILL [PID:START...]", file=sys.stderr)
+    if not name or sig is None or len(argv) < 3 or not all(re.fullmatch(r"\d+:\d+", a) for a in argv[2:]):
+        print("kill_group.py: usage: NAME TERM|KILL PID:START...", file=sys.stderr)
         return 2
     if not hasattr(os, "pidfd_open") or not hasattr(signal, "pidfd_send_signal"):
         print("kill_group.py: this system has no pidfds, nothing was signalled", file=sys.stderr)
         return 3
-    only = dict(map(int, a.split(":")) for a in argv[2:]) if len(argv) > 2 else None
-    ok, denied, owners = signal_group(name, sig, only)
-    print("%s\t%d\t%d\t%s" % (name, ok, denied, " ".join(owners)))
+    done, denied, owners = signal_group(name, sig, dict(map(int, a.split(":")) for a in argv[2:]))
+    print("%s\t%d\t%d\t%s\t%s" % (name, len(done), denied, " ".join(owners), " ".join(done)))
     return 0
 
 

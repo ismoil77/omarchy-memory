@@ -33,6 +33,18 @@ class Apps(unittest.TestCase):
         self.assertEqual([(g["name"], g["rss"], g["swap"], g["count"]) for g in out],
                          [("node", 300, 0, 1), ("chrome", 150, 6, 2), ("sshd", 10, 0, 1)])
 
+    def test_rows_name_their_processes_by_pid_and_start_time(self):
+        with tempfile.TemporaryDirectory() as root:
+            proc(root, 1, b"node\0a.js\0", 300)
+            proc(root, 2, b"node\0b.js\0", 100)
+            proc(root, 3, b"node\0c.js\0", 100)            # no stat: gone meanwhile, not listed
+            for pid, comm, start in ((1, "node", 111), (2, "a) R (b", 222)):  # a name may hold ") "
+                rest = ["S"] + ["0"] * 18 + [str(start)] + ["0"] * 5
+                with open(os.path.join(root, str(pid), "stat"), "w") as f:
+                    f.write("%d (%s) %s\n" % (pid, comm, " ".join(rest)))
+            out = apps.collect(root)
+        self.assertEqual(sorted(out[0]["ids"]), ["1:111", "2:222"])
+
     def test_app_name(self):
         self.assertEqual(apps.app_name(b"/usr/bin/python3\0x.py"), "python3")
         self.assertEqual(apps.app_name(b"php-fpm: pool www"), "php-fpm")

@@ -128,8 +128,8 @@ test("words and sizes in both languages", () => {
 })
 
 test("apps: parse, growth and a stable order under the pointer", () => {
-  const apps = M.parseApps('{"apps":[{"name":"chrome","rss":2048,"swap":10,"count":3},{"name":"bad","rss":0},{"rss":5}]}')
-  assert.deepEqual(plain(apps), [{ name: "chrome", rssKb: 2048, swapKb: 10, count: 3 }])
+  const apps = M.parseApps('{"apps":[{"name":"chrome","rss":2048,"swap":10,"count":3,"ids":["7:1","8:2","9","x:1"]},{"name":"bad","rss":0},{"rss":5}]}')
+  assert.deepEqual(plain(apps), [{ name: "chrome", rssKb: 2048, swapKb: 10, count: 3, ids: ["7:1", "8:2"] }])
   assert.equal(M.parseApps("nope"), null)
   const now = 1_000_000
   const snaps = [{ at: now - 120000, rss: { a: 100 * 1024 } }, { at: now - 10000, rss: { a: 190 * 1024 } }]
@@ -158,6 +158,8 @@ test("matchApp: exact names first, web apps never, short names only exactly", ()
 test("stop states and breakdown lines", () => {
   assert.equal(M.parseKillResult("node\t2\t1\troot").owners, "root")
   assert.equal(M.parseKillResult(""), null)
+  assert.deepEqual(plain(M.parseKillResult("node\t2\t0\t\t11:5 12:6 13").ids), ["11:5", "12:6"])
+  assert.deepEqual(plain(M.parseKillResult("node\t0\t1\troot").ids), [])
   assert.equal(M.killStatus(en, { phase: "denied", owners: "root" }), "Not allowed · system (root)")
   assert.equal(M.killStatus(ru, { phase: "partial", signalled: 2, denied: 1, owners: "bob" }), "Остановлено 2 · 1 без прав, bob")
   assert.equal(M.killStatus(en, null), "")

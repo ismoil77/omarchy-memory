@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.1.4
+
+- Stop and Force act on the processes captured at the first click, never on a name. Every row
+  carries its processes as PID and start time; pressing × stores that list, and a refresh of the
+  popup between × and Stop no longer changes what is stopped (the button counts the stored list).
+- Force sends SIGKILL only to the processes that Stop signalled: a program that was restarted in
+  the meantime under the same name is left alone. `kill_group.py` has no lookup by name any more.
+
 ## 2.1.3
 
 - Stop on an inner line of the expanded list is bound to the processes the line was drawn from: each

@@ -215,6 +215,12 @@ function tooltip(cfg, mem, state) {
 // ---------- apps ----------
 
 // apps.py prints {"apps": [{ name, rss, swap, count }]} (kB), largest first.
+// "PID:START" names of processes (apps.py, breakdown.sh, kill_group.py); anything else is dropped.
+function ids(list) {
+  if (typeof list === "string") list = list.trim().split(" ")
+  return Array.isArray(list) ? list.filter(function(p) { return /^[0-9]+:[0-9]+$/.test(p) }) : []
+}
+
 function parseApps(raw) {
   var data
   try { data = JSON.parse(String(raw || "")) } catch (e) { return null }
@@ -223,7 +229,7 @@ function parseApps(raw) {
   for (var i = 0; i < data.apps.length; i++) {
     var a = data.apps[i]
     if (!a || typeof a.name !== "string" || !(Number(a.rss) > 0)) continue
-    out.push({ name: a.name, rssKb: Number(a.rss), swapKb: Math.max(0, Number(a.swap) || 0), count: Math.max(1, Number(a.count) || 1) })
+    out.push({ name: a.name, rssKb: Number(a.rss), swapKb: Math.max(0, Number(a.swap) || 0), count: Math.max(1, Number(a.count) || 1), ids: ids(a.ids) })
   }
   return out
 }
@@ -260,7 +266,7 @@ function parseBreakdown(raw) {
     var parts = lines[i].split("\t")
     if (parts.length < 4) continue
     var rss = Number(parts[0])
-    var pids = parts[3].trim().split(" ").filter(function(p) { return /^[0-9]+:[0-9]+$/.test(p) })
+    var pids = ids(parts[3])
     if (!isFinite(rss) || pids.length === 0) continue
     list.push({ rssKb: rss, count: Number(parts[1]) || pids.length, name: parts[2], pids: pids })
   }
@@ -274,7 +280,7 @@ function parseKillResult(raw) {
   var line = String(raw || "").split("\n")[0]
   var parts = line.split("\t")
   if (parts.length < 3 || !parts[0]) return null
-  return { name: parts[0], signalled: Number(parts[1]) || 0, denied: Number(parts[2]) || 0, owners: String(parts[3] || "").trim() }
+  return { name: parts[0], signalled: Number(parts[1]) || 0, denied: Number(parts[2]) || 0, owners: String(parts[3] || "").trim(), ids: ids(parts[4] || "") }
 }
 
 // Who the kernel refused on behalf of: root-owned means a system process.

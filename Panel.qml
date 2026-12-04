@@ -101,6 +101,9 @@ Panel {
   property string expanded: ""
   property var breakdown: []
   property string subArmed: ""
+  // The processes of the inner line as it was when × was pressed: a refresh
+  // between the two clicks must not change what Stop acts on.
+  property var subArmedIds: []
 
   // "Free it now": "" | "freeing" | "done"; freedKb is what it gave back.
   property string freeState: ""
@@ -268,7 +271,10 @@ Panel {
 
   // × arms the row, Stop sends SIGTERM, Force (after SIGTERM was ignored)
   // sends SIGKILL. Which processes may be signalled is left to the kernel.
-  function armKill(name) { setKillState(name, { phase: "armed" }) }
+  // The state carries `ids`, the processes (PID:START) the action is about:
+  // those listed in the row when × was pressed, then those Stop signalled.
+  // The list refreshes under the popup; nothing here goes by the row's name.
+  function armKill(name, ids) { setKillState(name, { phase: "armed", ids: ids }) }
   function cancelKill(name) { setKillState(name, null) }
 
   // Esc first drops a pending confirm, then closes the popup.
@@ -285,10 +291,11 @@ Panel {
   }
 
   function sendSignal(name, sig) {
-    if (killProc.running) return
-    setKillState(name, { phase: "sending", signal: sig })
+    var ids = killStates[name] ? killStates[name].ids : null
+    if (killProc.running || !ids || ids.length === 0) return
+    setKillState(name, { phase: "sending", signal: sig, ids: ids })
     killing = name
-    killProc.command = ["python3", killScript, name, sig]
+    killProc.command = ["python3", killScript, name, sig].concat(ids)
     killProc.running = true
   }
 
@@ -301,7 +308,7 @@ Panel {
     var sig = killStates[r.name] ? killStates[r.name].signal : "TERM"
     if (r.denied > 0 && r.signalled === 0) setKillState(r.name, { phase: "denied", owners: r.owners })
     else if (r.denied > 0) setKillState(r.name, { phase: "partial", signalled: r.signalled, denied: r.denied, owners: r.owners })
-    else if (r.signalled > 0) setKillState(r.name, { phase: "sent", signal: sig })
+    else if (r.signalled > 0) setKillState(r.name, { phase: "sent", signal: sig, ids: r.ids })
     else setKillState(r.name, { phase: "gone" })
     refreshApps()
   }
@@ -328,12 +335,13 @@ Panel {
     if (changed) killStates = next
   }
 
-  // The list is up to 9 s old. Each entry is PID:START (the start time), so
-  // kill_group.py signals only the very processes the line was drawn from.
-  function stopPids(pids) {
+  // Stops the processes captured when the inner line was armed (subArmedIds).
+  function stopArmedLine() {
+    var ids = subArmedIds
     subArmed = ""
-    if (subKillProc.running || expanded === "") return
-    subKillProc.command = ["python3", killScript, expanded, "TERM"].concat(pids)
+    subArmedIds = []
+    if (subKillProc.running || expanded === "" || ids.length === 0) return
+    subKillProc.command = ["python3", killScript, expanded, "TERM"].concat(ids)
     subKillProc.running = true
   }
 
@@ -784,7 +792,7 @@ Panel {
                           visible: appHover.hovered
                           iconText: "󰅖"
                           text: root.tr("stop")
-                          onClicked: root.armKill(appRow.modelData.name)
+                          onClicked: root.armKill(appRow.modelData.name, appRow.modelData.ids)
                         }
                       }
 
@@ -801,7 +809,8 @@ Panel {
                         compact: true
                         danger: true
                         visible: appItem.confirming
-                        text: appRow.modelData.count > 1 ? root.tr("stopN", { n: appRow.modelData.count }) : root.tr("stop")
+                        readonly property int n: appItem.killState && appItem.killState.ids ? appItem.killState.ids.length : 0
+                        text: n > 1 ? root.tr("stopN", { n: n }) : root.tr("stop")
                         onClicked: root.sendSignal(appRow.modelData.name, "TERM")
                       }
 
@@ -905,7 +914,7 @@ Panel {
                           visible: subHover.hovered && !subItem.armed
                           iconText: "󰅖"
                           text: root.tr("stop")
-                          onClicked: root.subArmed = subItem.modelData.name
+                          onClicked: { root.subArmedIds = subItem.modelData.pids; root.subArmed = subItem.modelData.name }
                         }
 
                         Kit.ActionButton {
@@ -921,8 +930,8 @@ Panel {
                           compact: true
                           danger: true
                           visible: subItem.armed
-                          text: subItem.modelData.pids.length > 1 ? root.tr("stopN", { n: subItem.modelData.pids.length }) : root.tr("stop")
-                          onClicked: root.stopPids(subItem.modelData.pids)
+                          text: root.subArmedIds.length > 1 ? root.tr("stopN", { n: root.subArmedIds.length }) : root.tr("stop")
+                          onClicked: root.stopArmedLine()
                         }
                       }
                     }

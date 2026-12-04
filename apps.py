@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Memory held by each program, for the Memory widget's popup.
 
-Processes are grouped by the basename of argv[0], the same rule kill_group.py
-and breakdown.sh use, so "Stop" acts on exactly the processes of a row.
+Processes are grouped by the basename of argv[0], the same rule breakdown.sh
+uses.
 Prints one JSON object, no human words:
 
-  {"apps": [{"name", "rss", "swap", "count"}]}   kB, largest RSS first
+  {"apps": [{"name", "rss", "swap", "count", "ids"}]}   kB, largest RSS first
+
+"ids" names the row's processes as PID:START (START: the start time, field 22
+of /proc/PID/stat). A PID alone is reused by the kernel; the pair is not. Stop
+acts on these pairs, never on the name.
 
   apps.py [TOP]      TOP rows (default 10, at most 50)
 
@@ -35,6 +39,16 @@ def status_kb(text, key):
         return 0
 
 
+def start_time(pid, proc="/proc"):
+    """Clock ticks since boot at which the process started, or None (gone)."""
+    try:
+        with open(os.path.join(proc, str(pid), "stat")) as f:
+            # The name (field 2) may hold spaces and brackets: count from its end.
+            return int(f.read().rsplit(") ", 1)[1].split()[19])
+    except (OSError, IndexError, ValueError):
+        return None
+
+
 def collect(proc="/proc"):
     groups = {}
     for pid in os.listdir(proc):
@@ -53,10 +67,13 @@ def collect(proc="/proc"):
         if rss <= 0:
             continue
         name = app_name(cmdline)
-        g = groups.setdefault(name, {"name": name, "rss": 0, "swap": 0, "count": 0})
+        g = groups.setdefault(name, {"name": name, "rss": 0, "swap": 0, "count": 0, "ids": []})
         g["rss"] += rss
         g["swap"] += status_kb(status, "VmSwap:")
         g["count"] += 1
+        start = start_time(pid, proc)
+        if start is not None:
+            g["ids"].append("%s:%d" % (pid, start))
     return sorted(groups.values(), key=lambda g: g["rss"], reverse=True)
 
 
