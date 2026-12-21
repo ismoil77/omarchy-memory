@@ -12,13 +12,15 @@ memory and swap running out.
 |---|---|
 | ![the popup](docs/preview-en.png) | ![окно](docs/preview-ru.png) |
 
-Bar: `󰍛 3.0G` — free memory by default. It turns the theme's yellow when memory is tight and red when
-oomd may soon stop an app. Left click opens the popup, right click cycles the label (free → used →
+Bar: `󰍛 3.0G` — available memory by default (MemAvailable: what programs can still get, cache
+included; the popup's header shows the same number as "available"). It turns the theme's yellow when memory is tight and red when
+oomd may soon stop an app. Left click opens the popup, right click cycles the label (available → used →
 percent → icon only), middle click opens btop.
 
 ## What the popup shows
 
-- **verdict**: calm / tight / danger, and why (programs wait for memory, swap is nearly full, almost
+- **verdict**: calm / tight / danger, and why; a colour steps back only a margin below its line, so
+  a reading on the line does not blink. Beside it: used, total and available (programs wait for memory, swap is nearly full, almost
   no free memory)
 - **the last 10 minutes**: memory used, and pressure as a share of oomd's kill line
 - **what RAM is made of**: programs, cache, zram, free
@@ -27,7 +29,8 @@ percent → icon only), middle click opens btop.
 - **zram**: how much it squeezed, e.g. 7.1 GB into 2.2 GB (3.2×)
 - **cache**, with **Free it now**: asks the kernel to drop cached files only (`memory.reclaim` with
   `swappiness=0` on your own app.slice — nothing goes to swap, nothing is killed, no root)
-- **apps** holding the most memory, with their icon, the memory each keeps **in swap**, and
+- **apps** holding the most memory (PSS: memory shared between an app's processes is counted once),
+  with their icon, the memory each keeps **in swap**, and
   **↑ growing** when one grows by 30 MB a minute. Rows keep their places while the pointer is over
   the list.
   - **open an app** to see what is inside it: browser tabs, extensions, GPU process; for node, php,
@@ -62,7 +65,7 @@ On the widget entry in `~/.config/omarchy/shell.json`, or in the shell's bar set
 
 | Setting | Default | |
 |---|---|---|
-| `display` | `free` | bar label: `free`, `used`, `percent`, `icon` |
+| `display` | `free` | bar label: `free` (available), `used`, `percent`, `icon` |
 | `notify` | `true` | warn when memory nears oomd's line |
 | `language` | `auto` | `en`, `ru`, or the system locale |
 | `textSize` | `Normal` | `Normal`, `Large`, `Extra large` |

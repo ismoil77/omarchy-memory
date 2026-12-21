@@ -33,6 +33,14 @@ function shortKb(kb) {
   return Math.round(n) + "k"
 }
 
+// shortKb() padded to 5 characters (its longest is "1023M") with figure spaces (as wide as a digit),
+// for a figure that changes every second and must not change its width.
+function fixedKb(kb) {
+  var t = shortKb(kb)
+  while (t.length < 5) t = "\u2007" + t
+  return t
+}
+
 function percent(fraction) {
   return Math.round((Number(fraction) || 0) * 100) + "%"
 }
@@ -158,18 +166,36 @@ function swapRate(prev, cur, seconds) {
 // what hurts is programs waiting for memory (pressure), swap running out, or
 // no memory left to hand out. With oomd the lines are its own kill lines.
 //   pressure: full avg10 percent; oom: parseOomctl() or null
-function verdict(mem, pressure, oom) {
+//   previous: the last verdict, or nothing. A level is left only once the
+//   reading is a margin (HOLD) below the line that raised it, so a reading
+//   that sits on a line does not make the bar blink between two colours.
+var RANK = { calm: 0, tight: 1, danger: 2 }
+var HOLD = { pressure: 3, swap: 0.03, avail: 0.02 }
+
+function verdict(mem, pressure, oom, previous) {
+  var raw = judge(mem, pressure, oom, null)
+  var prev = previous && RANK[previous.level] !== undefined ? previous.level : ""
+  if (!prev || RANK[raw.level] >= RANK[prev]) return raw
+  var held = judge(mem, pressure, oom, HOLD)
+  return RANK[held.level] >= RANK[prev] ? { level: prev, why: held.why } : held
+}
+
+// One reading against the lines; `slack` moves every line towards calm.
+function judge(mem, pressure, oom, slack) {
   if (!mem || !mem.ready) return { level: "calm", why: "" }
+  var s = slack || { pressure: 0, swap: 0, avail: 0 }
   var pLimit = (oom ? oom.pressureLimit : 0.6) * 100
   var sLimit = oom ? oom.swapLimit : 0.9
-  var p = pressure ? pressure.full : 0
-  var swap = mem.swapTotalKb > 0 ? mem.swapFraction : 0
+  var p = (pressure ? pressure.full : 0) + s.pressure
+  var hasSwap = mem.swapTotalKb > 0
+  var swap = (hasSwap ? mem.swapFraction : 0) + s.swap
+  var avail = mem.availFraction - s.avail
   if (p >= pLimit * 0.6) return { level: "danger", why: "whyPressure" }
-  if (mem.swapTotalKb > 0 && swap >= sLimit - 0.05) return { level: "danger", why: "whySwap" }
-  if (mem.availFraction < 0.05) return { level: "danger", why: "whyRam" }
+  if (hasSwap && swap >= sLimit - 0.05) return { level: "danger", why: "whySwap" }
+  if (avail < 0.05) return { level: "danger", why: "whyRam" }
   if (p >= pLimit * 0.2) return { level: "tight", why: "whyPressure" }
-  if (mem.swapTotalKb > 0 && swap >= sLimit * 0.75) return { level: "tight", why: "whySwap" }
-  if (mem.availFraction < 0.12) return { level: "tight", why: "whyRam" }
+  if (hasSwap && swap >= sLimit * 0.75) return { level: "tight", why: "whySwap" }
+  if (avail < 0.12) return { level: "tight", why: "whyRam" }
   return { level: "calm", why: "" }
 }
 

@@ -34,6 +34,9 @@ while read -r pid; do
   [ "$n" = "$name" ] || continue
   rss=$(awk '/^VmRSS:/ { print $2 }' status 2>/dev/null)
   [ "${rss:-0}" -gt 0 ] 2>/dev/null || continue
+  # PSS where it can be read, as in apps.py: shared pages counted once.
+  pss=$(awk '/^Pss:/ { print $2 }' smaps_rollup 2>/dev/null)
+  [ "${pss:-0}" -gt 0 ] 2>/dev/null && rss=$pss
   dir=$(readlink cwd 2>/dev/null)
   # First line: Chromium process type (or empty). Then up to 4 non-flag arguments.
   info=$(printf '%s\n' "$args" | awk '
