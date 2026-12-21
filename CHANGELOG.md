@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.1
+
+- The switch for what the bar shows left the header: it was too wide and pushed "available" to a
+  third line. It is now a small row "НА ПАНЕЛИ" above the buttons at the bottom. The header is two
+  lines again. Right click on the bar and the `m` key still cycle.
+- kit 2.7.2 (the header keeps its words beside the figure, two lines at most).
+
 ## 2.3.0
 
 - What the bar shows is picked with a small switch in the header, at the top: each segment is the

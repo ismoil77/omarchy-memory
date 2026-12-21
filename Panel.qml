@@ -552,18 +552,6 @@ Panel {
                    + " · " + root.tr("availNow", { avail: root.kb(root.mem.availKb) })
               sayColor: root.mood.level === "calm" ? skin.dim : skin.levelText(root.kitLevel)
               chip: root.mem.ready ? root.tr(root.mood.level) : ""
-              // What the bar shows, picked here: each segment is the bar's label in that mode.
-              trailing: [
-                Kit.Segmented {
-                  look: skin
-                  sample: "00.0G"
-                  current: root.display
-                  options: Model.MODES.map(function(m) {
-                    return { key: m, text: m === "icon" ? root.icon : Model.barLabel(m, root.mem) }
-                  })
-                  onPicked: function(key) { if (key !== root.display) root.saveSettings({ display: key }) }
-                }
-              ]
               tone: skin.levelFill(root.kitLevel)
               toneText: skin.levelText(root.kitLevel)
             }
@@ -972,6 +960,25 @@ Panel {
                   }
                 }
               }
+            }
+
+            // ---------- What the bar shows ----------
+            // Out of the header, so it stays two lines: each segment is the bar's label in that mode.
+            Kit.Section {
+              width: parent.width
+              look: skin
+              caption: root.tr("sectionBar")
+              trailing: [
+                Kit.Segmented {
+                  look: skin
+                  sample: "00.0G"
+                  current: root.display
+                  options: Model.MODES.map(function(m) {
+                    return { key: m, text: m === "icon" ? root.icon : Model.barLabel(m, root.mem) }
+                  })
+                  onPicked: function(key) { if (key !== root.display) root.saveSettings({ display: key }) }
+                }
+              ]
             }
 
             // ---------- Actions ----------
