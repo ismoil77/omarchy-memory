@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.2
+
+- kit 2.7.3: the header no longer has a binding loop on the big figure's width.
+
 ## 2.3.1
 
 - The switch for what the bar shows left the header: it was too wide and pushed "available" to a
