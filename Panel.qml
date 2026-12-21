@@ -997,6 +997,12 @@ Panel {
             }
           }
         }
+
+        // Content fades out at the edges instead of being cut by them.
+        Kit.ScrollFade {
+          anchors.fill: scroller
+          flick: scroller
+        }
       }
     }
   }

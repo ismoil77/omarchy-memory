@@ -20,7 +20,8 @@
 - Nothing jumps any more: the bar slot is as wide as the widest label (so the popup, anchored to it,
   stays put when the number or the label mode changes), and the four tiles keep two detail lines
   (the cache tile changed height while freeing).
-- kit 2.1.2: `Header.sayBeside`, `AppIcon.framed`, `Tile.aside`, `Tile.detailLines`.
+- The popup's content fades out at the top and bottom edges while scrolled, instead of being cut.
+- kit 2.1.2: `Header.sayBeside`, `AppIcon.framed`, `Tile.aside`, `Tile.detailLines`, `ScrollFade`.
 
 ## 2.1.5
 
