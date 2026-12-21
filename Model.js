@@ -36,7 +36,12 @@ function shortKb(kb) {
 // shortKb() padded to 5 characters (its longest is "1023M") with figure spaces (as wide as a digit),
 // for a figure that changes every second and must not change its width.
 function fixedKb(kb) {
-  var t = shortKb(kb)
+  return fixedLabel(shortKb(kb))
+}
+
+// Any short label padded on the left to 5 characters with figure spaces.
+function fixedLabel(text) {
+  var t = String(text)
   while (t.length < 5) t = "\u2007" + t
   return t
 }

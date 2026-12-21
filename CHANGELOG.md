@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.1
+
+- Omarchy 4.6+ adds the label's width to the bar slot itself: `slotSize` is the icon slot again (the
+  label was counted twice). The label is padded to one width with figure spaces, so the slot, and the
+  popup anchored to it, still keep their place when the number changes.
+
 ## 2.2.0
 
 - The bar colour no longer blinks when a reading sits on a line: a level is left only once pressure

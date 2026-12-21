@@ -206,3 +206,10 @@ test("fixedKb keeps one width for a figure that changes every second", () => {
   assert.equal(M.fixedKb(5 * 1024 * 1024), f + "5.0G")
   assert.equal(M.fixedKb(1023 * 1024), "1023M")
 })
+
+test("fixedLabel gives every bar label one width", () => {
+  const f = "\u2007"
+  assert.equal(M.fixedLabel("8.9G"), f + "8.9G")
+  assert.equal(M.fixedLabel("71%"), f + f + "71%")
+  assert.equal(M.fixedLabel("…"), f + f + f + f + "…")
+})

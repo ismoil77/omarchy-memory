@@ -458,15 +458,6 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  TextMetrics {
-    id: barLabelMetrics
-    font.family: button.fontFamily
-    font.pixelSize: button.fontSize
-    // The widest label any text mode can show, not the label itself: the bar
-    // slot (and the popup anchored to it) keeps its place when the number or
-    // the mode changes.
-    text: "00.0G"
-  }
 
   BarIconButton {
     id: button
@@ -474,10 +465,13 @@ Panel {
     bar: root.bar
     // Omarchy 4.5: `text` is a single icon glyph; the number goes in `labelText`.
     text: root.icon
-    labelText: root.showText ? Model.barLabel(root.display, root.mem) : ""
+    // Padded to one width (figure spaces): Omarchy 4.6+ sizes the slot by the label,
+    // and the popup is anchored to the slot, so a changing number must not move it.
+    labelText: root.showText ? Model.fixedLabel(Model.barLabel(root.display, root.mem)) : ""
     active: root.mood.level !== "calm"
     activeColor: root.levelBase
-    slotSize: root.showText ? Math.ceil(button.canvasSize + barLabelMetrics.width + Style.space(4)) + Style.space(14) : Style.bar.iconSlot
+    // Omarchy 4.6+ adds the label's width itself.
+    slotSize: Style.bar.iconSlot
     tooltipText: root.opened ? "" : Model.tooltip(root.cfg, root.mem, root.mood)
     onPressed: function(b) {
       if (b === Qt.RightButton) root.cycleDisplay()
