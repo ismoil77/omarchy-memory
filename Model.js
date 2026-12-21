@@ -216,8 +216,8 @@ function pushHistory(list, value, cap) {
 }
 
 var MODES = ["free", "used", "percent", "icon"]
-// The two the popup's switch offers; the others stay on right click and `m`.
-var SWITCH_MODES = ["free", "used"]
+// What the popup's switch offers; the icon stays on right click and `m`.
+var SWITCH_MODES = ["free", "used", "percent"]
 var MODE_KEYS = { free: "modeFree", used: "modeUsed", percent: "modePercent", icon: "modeIcon" }
 
 function barLabel(mode, mem) {
