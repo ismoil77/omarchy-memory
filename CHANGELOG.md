@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.3
+
+- The popup also holds its place while it fades out on close (it went back to the live button at
+  once, and a label that had changed width in the meantime moved it in its last frames).
+
 ## 2.2.2
 
 - The popup no longer moves while it is open. Omarchy's KeyboardPanel centres the card on its
