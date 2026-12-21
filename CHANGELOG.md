@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.8
+
+- The header's big figure follows the switch beside the name: available (19,3 ГБ), used (11,7 ГБ) or the percentage; the words beside it say what the figure is of.
+
 ## 2.3.7
 
 - Kit 2.8.1: the switch beside the name keeps its top edge.

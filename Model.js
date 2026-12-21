@@ -228,6 +228,33 @@ function barLabel(mode, mem) {
   return shortKb(mem.availKb)
 }
 
+// The header's big figure follows what the bar shows: available, used or the
+// percentage (the icon mode shows the percentage). `why` (a warning) replaces
+// the first fact; the second is always the figure the big one is not.
+function headerValue(cfg, mode, mem) {
+  if (!mem || !mem.ready) return "—"
+  if (mode === "free") return formatKb(cfg, mem.availKb)
+  if (mode === "used") return formatKb(cfg, mem.usedKb)
+  return percent(mem.usedFraction)
+}
+
+function headerSay(cfg, mode, mem, why) {
+  if (!mem || !mem.ready) return tr(cfg, "reading")
+  var total = formatKb(cfg, mem.totalKb)
+  var first, second
+  if (mode === "free") {
+    first = tr(cfg, "availOf", { total: total })
+    second = tr(cfg, "usedPct", { pct: percent(mem.usedFraction) })
+  } else if (mode === "used") {
+    first = tr(cfg, "usedOfTotal", { total: total })
+    second = tr(cfg, "availNow", { avail: formatKb(cfg, mem.availKb) })
+  } else {
+    first = tr(cfg, "usedOf", { used: formatKb(cfg, mem.usedKb), total: total })
+    second = tr(cfg, "availNow", { avail: formatKb(cfg, mem.availKb) })
+  }
+  return (why ? tr(cfg, why) : first) + " · " + second
+}
+
 function nextMode(mode) {
   var idx = MODES.indexOf(mode)
   return MODES[(idx + 1) % MODES.length]
