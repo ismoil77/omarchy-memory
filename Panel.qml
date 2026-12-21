@@ -465,9 +465,8 @@ Panel {
     bar: root.bar
     // Omarchy 4.5: `text` is a single icon glyph; the number goes in `labelText`.
     text: root.icon
-    // Padded to one width (figure spaces): Omarchy 4.6+ sizes the slot by the label,
-    // and the popup is anchored to the slot, so a changing number must not move it.
-    labelText: root.showText ? Model.fixedLabel(Model.barLabel(root.display, root.mem)) : ""
+    // Exactly the text: Omarchy 4.6+ sizes the slot by the label itself.
+    labelText: root.showText ? Model.barLabel(root.display, root.mem) : ""
     active: root.mood.level !== "calm"
     activeColor: root.levelBase
     // Omarchy 4.6+ adds the label's width itself.
@@ -712,8 +711,7 @@ Panel {
                     Kit.AppIcon {
                       id: appIcon
                       look: skin
-                      size: Math.round(skin.small * 2.3)
-                      framed: true
+                      size: Math.round(skin.small * 2.6)
                       name: appRow.title
                       source: Quickshell.iconPath(appRow.entry && appRow.entry.icon ? appRow.entry.icon : appRow.modelData.name, true)
                       anchors.left: parent.left
