@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.6
+
+- The bar switch sits on the header's first line, right after ПАМЯТЬ: no row of its own (kit 2.8.0 Header.nameSide).
+
 ## 2.3.5
 
 - The bar switch moves to the top, right under the header and before the chart. The header stays two lines.

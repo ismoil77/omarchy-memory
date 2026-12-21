@@ -554,33 +554,11 @@ Panel {
               chip: root.mem.ready ? root.tr(root.mood.level) : ""
               tone: skin.levelFill(root.kitLevel)
               toneText: skin.levelText(root.kitLevel)
-            }
 
-            // ---------- What the bar shows ----------
-            // Three choices, no card of its own: a quiet caption and a small switch.
-            // The icon stays on right click and the `m` key.
-            Item {
-              width: parent.width
-              implicitHeight: barSwitch.implicitHeight
-
-              Text {
-                anchors.left: parent.left
-                anchors.leftMargin: Style.space(12)
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                text: root.tr("sectionBar").toUpperCase()
-                color: skin.dim
-                font.family: skin.fontFamily
-                font.pixelSize: skin.small
-                font.bold: true
-                font.letterSpacing: 1.4
-              }
-
-              Kit.Segmented {
+              // What the bar shows, right after the NAME: no row of its own.
+              // The icon stays on right click and the `m` key.
+              nameSide: Kit.Segmented {
                 id: barSwitch
-                anchors.right: parent.right
-                anchors.rightMargin: Style.space(12)
-                anchors.verticalCenter: parent.verticalCenter
                 look: skin
                 sample: "00.0G"
                 current: root.display
