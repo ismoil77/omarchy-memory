@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.7
+
+- Kit 2.8.1: the switch beside the name keeps its top edge.
+
 ## 2.3.6
 
 - The bar switch sits on the header's first line, right after ПАМЯТЬ: no row of its own (kit 2.8.0 Header.nameSide).

@@ -102,7 +102,8 @@ Item {
       Row {
         id: nameSideRow
         x: Math.min(nameText.contentWidth, nameText.width) + Style.space(10)
-        y: Math.round(((chipItem.visible ? chipItem.height : nameText.height) - height) / 2)
+        // Never above the header's top: a scroller's clip would cut its frame.
+        y: Math.max(0, Math.round(((chipItem.visible ? chipItem.height : nameText.height) - height) / 2))
         spacing: Style.space(6)
       }
     }
