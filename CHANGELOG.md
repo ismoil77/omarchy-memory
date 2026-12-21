@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.5
+
+- The bar switch moves to the top, right under the header and before the chart. The header stays two lines.
+
 ## 2.3.4
 
 - Percent is back in the bar switch: available / used / %. The icon stays on right click and `m`.

@@ -556,6 +556,39 @@ Panel {
               toneText: skin.levelText(root.kitLevel)
             }
 
+            // ---------- What the bar shows ----------
+            // Three choices, no card of its own: a quiet caption and a small switch.
+            // The icon stays on right click and the `m` key.
+            Item {
+              width: parent.width
+              implicitHeight: barSwitch.implicitHeight
+
+              Text {
+                anchors.left: parent.left
+                anchors.leftMargin: Style.space(12)
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.PlainText
+                text: root.tr("sectionBar").toUpperCase()
+                color: skin.dim
+                font.family: skin.fontFamily
+                font.pixelSize: skin.small
+                font.bold: true
+                font.letterSpacing: 1.4
+              }
+
+              Kit.Segmented {
+                id: barSwitch
+                anchors.right: parent.right
+                anchors.rightMargin: Style.space(12)
+                anchors.verticalCenter: parent.verticalCenter
+                look: skin
+                sample: "00.0G"
+                current: root.display
+                options: Model.SWITCH_MODES.map(function(m) { return { key: m, text: Model.barLabel(m, root.mem) } })
+                onPicked: function(key) { if (key !== root.display) root.saveSettings({ display: key }) }
+              }
+            }
+
             // ---------- Last 10 minutes, and what RAM is made of now ----------
             Kit.Section {
               width: parent.width
@@ -959,39 +992,6 @@ Panel {
                     }
                   }
                 }
-              }
-            }
-
-            // ---------- What the bar shows ----------
-            // Three choices, no card of its own: a quiet caption and a small switch.
-            // The icon stays on right click and the `m` key.
-            Item {
-              width: parent.width
-              implicitHeight: barSwitch.implicitHeight
-
-              Text {
-                anchors.left: parent.left
-                anchors.leftMargin: Style.space(12)
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                text: root.tr("sectionBar").toUpperCase()
-                color: skin.dim
-                font.family: skin.fontFamily
-                font.pixelSize: skin.small
-                font.bold: true
-                font.letterSpacing: 1.4
-              }
-
-              Kit.Segmented {
-                id: barSwitch
-                anchors.right: parent.right
-                anchors.rightMargin: Style.space(12)
-                anchors.verticalCenter: parent.verticalCenter
-                look: skin
-                sample: "00.0G"
-                current: root.display
-                options: Model.SWITCH_MODES.map(function(m) { return { key: m, text: Model.barLabel(m, root.mem) } })
-                onPicked: function(key) { if (key !== root.display) root.saveSettings({ display: key }) }
               }
             }
 

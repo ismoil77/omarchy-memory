@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "ismoil.memory",
   "name": "Memory",
-  "version": "2.3.4",
+  "version": "2.3.5",
   "author": "ismoil",
   "license": "MIT",
   "description": "RAM at a glance: calm, tight or danger, judged the way systemd-oomd does. Pressure, swap, zram and cache, a 10-minute chart, and the apps eating memory: open one to see its tabs or scripts, stop it in two clicks. No background processes. English and Russian.",
