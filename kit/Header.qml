@@ -7,6 +7,7 @@ import qs.Commons
 // The words stand beside the figure, on its line (two lines at most, one under
 // an `aside`); only a sentence too long for that runs below, the whole width.
 // `sayBeside: false` is for nothing in this family: STYLE.md forbids it.
+// `nameSide`: small controls (a Segmented) right after the NAME, level with the chip.
 // `trailing`: small controls (a Segmented) at the right end of the figure's
 // line, under the chip; the figure and the words beside it leave them room.
 Item {
@@ -28,6 +29,10 @@ Item {
   readonly property real besideTop: labels.y + valueRow.y + beside.y
   property string chip: ""
   property alias trailing: trailingRow.data
+  // Small controls on the NAME's line, right after it and level with the chip
+  // ("19.3G · 11.7G · 38%" for what the bar shows). The header stays two lines.
+  property alias nameSide: nameSideRow.data
+  readonly property real nameSideRoom: nameSideRow.children.length > 0 ? nameSideRow.implicitWidth + Style.space(10) : 0
   readonly property real trailingRoom: trailingRow.children.length > 0 ? trailingRow.implicitWidth + Style.space(10) : 0
   property color tone: look.accentFill
   property color toneText: look.accentText
@@ -75,17 +80,31 @@ Item {
     // runs under it, the whole width.
     readonly property real besideChip: width - (chipItem.visible ? chipItem.width + Style.space(8) : 0)
 
-    Text {
-      id: nameText
-      width: parent.besideChip
-      textFormat: Text.PlainText
-      text: header.name.toUpperCase()
-      color: header.look.dim
-      font.family: header.look.fontFamily
-      font.pixelSize: header.look.small
-      font.bold: true
-      font.letterSpacing: 1.4
-      elide: Text.ElideRight
+    Item {
+      id: nameLine
+      width: parent.width
+      height: nameText.height
+
+      Text {
+        id: nameText
+        width: Math.max(0, labels.besideChip - header.nameSideRoom)
+        textFormat: Text.PlainText
+        text: header.name.toUpperCase()
+        color: header.look.dim
+        font.family: header.look.fontFamily
+        font.pixelSize: header.look.small
+        font.bold: true
+        font.letterSpacing: 1.4
+        elide: Text.ElideRight
+      }
+
+      // Right after the NAME, level with the chip: a small switch (a Segmented).
+      Row {
+        id: nameSideRow
+        x: Math.min(nameText.contentWidth, nameText.width) + Style.space(10)
+        y: Math.round(((chipItem.visible ? chipItem.height : nameText.height) - height) / 2)
+        spacing: Style.space(6)
+      }
     }
 
     Item {
