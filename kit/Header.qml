@@ -6,6 +6,8 @@ import qs.Commons
 // status chip. `tone`/`toneText` are a level's graphic and text colours.
 // `sayBeside`: the words sit on the figure's line, after it, when they fit
 // there; otherwise (or by default) they run below, the whole width.
+// `trailing`: small controls (a Segmented) at the right end of the figure's
+// line, under the chip; the figure and the words beside it leave them room.
 Item {
   id: header
 
@@ -21,6 +23,8 @@ Item {
   property string aside: ""
   readonly property bool sayIsBeside: sayInline.visible
   property string chip: ""
+  property alias trailing: trailingRow.data
+  readonly property real trailingRoom: trailingRow.children.length > 0 ? trailingRow.implicitWidth + Style.space(10) : 0
   property color tone: look.accentFill
   property color toneText: look.accentText
 
@@ -86,11 +90,11 @@ Item {
       // characters to spare so a figure growing by one does not flip it. It sits on
       // the figure's baseline, below the chip, so it may run under the chip.
       readonly property bool fits: header.sayBeside && header.say !== "" && header.aside === ""
-          && valueText.contentWidth + Style.space(10) + sayInline.implicitWidth + header.look.small * 2 <= width
+          && valueText.contentWidth + Style.space(10) + sayInline.implicitWidth + header.look.small * 2 + header.trailingRoom <= width
 
       Text {
         id: valueText
-        width: labels.besideChip
+        width: header.trailingRoom > 0 ? header.width - mark.width - Style.space(12) - header.trailingRoom : labels.besideChip
         textFormat: Text.PlainText
         text: header.value
         color: header.look.ink
@@ -105,7 +109,7 @@ Item {
         id: asideInline
         visible: header.aside !== ""
         x: valueText.contentWidth + Style.space(10)
-        width: Math.max(0, labels.besideChip - x)
+        width: Math.max(0, valueText.width - x)
         anchors.baseline: valueText.baseline
         textFormat: Text.PlainText
         text: header.aside
@@ -114,6 +118,13 @@ Item {
         font.pixelSize: header.look.body
         font.features: { "tnum": 1 }
         elide: Text.ElideRight
+      }
+
+      Row {
+        id: trailingRow
+        anchors.right: parent.right
+        anchors.verticalCenter: valueText.verticalCenter
+        spacing: Style.space(6)
       }
 
       Text {

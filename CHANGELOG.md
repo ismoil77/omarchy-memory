@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.0
+
+- What the bar shows is picked with a small switch in the header, at the top: each segment is the
+  bar's label in that mode ("8.9G", "22.1G", "71%", the icon). The big button at the bottom is gone.
+  Right click on the bar and the `m` key still cycle.
+- The popup anchor is the kit's `PopupAnchor` (the same freeze, shared by the family).
+- kit 2.6.0.
+
 ## 2.2.3
 
 - The popup also holds its place while it fades out on close (it went back to the live button at

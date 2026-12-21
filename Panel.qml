@@ -408,7 +408,6 @@ Panel {
   }
 
   onOpenedChanged: {
-    if (opened) freezeAnchor()
     if (opened) {
       poll()
     } else {
@@ -481,29 +480,9 @@ Panel {
   }
 
   // ---------- popup ----------
-  // Where the button was when the popup opened, in the bar window's own
-  // coordinates, held until it closes. KeyboardPanel places the card at
-  // anchor.x + anchor.width / 2 every time either changes, with no animation:
-  // a label going from "9.6G" to "69%", or a neighbour widget growing, moved
-  // the whole popup. A child of the button would move with it, so this lives
-  // in the window's content item.
-  Item {
-    id: popupAnchor
-    parent: button.QsWindow.window ? button.QsWindow.window.contentItem : root
-    enabled: false
-  }
-
-  Component.onCompleted: freezeAnchor()
-
-  function freezeAnchor() {
-    var win = button.QsWindow.window
-    if (!win || !win.contentItem) return
-    var at = button.mapToItem(win.contentItem, 0, 0)
-    popupAnchor.x = at.x
-    popupAnchor.y = at.y
-    popupAnchor.width = button.width
-    popupAnchor.height = button.height
-  }
+  // The popup hangs from the button's place at the moment it opened (see
+  // kit/PopupAnchor.qml): the shell re-centres it whenever its anchor moves.
+  Kit.PopupAnchor { id: popupAnchor; target: button; open: root.opened }
 
 
   KeyboardPanel {
@@ -573,6 +552,18 @@ Panel {
                    + " · " + root.tr("availNow", { avail: root.kb(root.mem.availKb) })
               sayColor: root.mood.level === "calm" ? skin.dim : skin.levelText(root.kitLevel)
               chip: root.mem.ready ? root.tr(root.mood.level) : ""
+              // What the bar shows, picked here: each segment is the bar's label in that mode.
+              trailing: [
+                Kit.Segmented {
+                  look: skin
+                  sample: "00.0G"
+                  current: root.display
+                  options: Model.MODES.map(function(m) {
+                    return { key: m, text: m === "icon" ? root.icon : Model.barLabel(m, root.mem) }
+                  })
+                  onPicked: function(key) { if (key !== root.display) root.saveSettings({ display: key }) }
+                }
+              ]
               tone: skin.levelFill(root.kitLevel)
               toneText: skin.levelText(root.kitLevel)
             }
@@ -1001,12 +992,6 @@ Panel {
                 iconText: "󰆍"
                 text: "btop"
                 onClicked: root.openMonitor()
-              }
-              Kit.ActionButton {
-                look: skin
-                iconText: "󰈈"
-                text: Model.modeLabel(root.cfg, root.display)
-                onClicked: root.cycleDisplay()
               }
             }
 
