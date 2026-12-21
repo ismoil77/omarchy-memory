@@ -4,12 +4,15 @@ import qs.Commons
 // One line of a ranked list: a name, then right-aligned cells, with the row's
 // `share` of the whole painted behind it. `cells` are ready-made strings;
 // `cellWidths` come from the list so the columns line up across rows, and
-// `dimCells[i]` greys a cell out.
+// `dimCells[i]` greys a cell out. `note` is a quiet word after the name
+// ("×3"). Highlighting changes the colour behind the row, never the
+// weight of the text, so a picked row's name does not widen and jump.
 Item {
   id: row
 
   required property QtObject look
   property string name: ""
+  property string note: ""
   property var cells: []
   property var cellWidths: []
   property var dimCells: []
@@ -54,15 +57,33 @@ Item {
     anchors.verticalCenter: parent.verticalCenter
     spacing: Style.space(8)
 
-    Text {
+    Item {
       width: Math.max(0, parent.width - row.cellsWidth)
-      textFormat: Text.PlainText
-      text: row.name
-      color: row.look.ink
-      font.family: row.look.fontFamily
-      font.pixelSize: row.look.small
-      font.bold: row.highlighted
-      elide: Text.ElideRight
+      height: nameText.implicitHeight
+
+      Text {
+        id: nameText
+        width: Math.min(implicitWidth, parent.width - (noteText.visible ? noteText.implicitWidth + Style.space(6) : 0))
+        textFormat: Text.PlainText
+        text: row.name
+        color: row.look.ink
+        font.family: row.look.fontFamily
+        font.pixelSize: row.look.small
+        elide: Text.ElideRight
+      }
+
+      Text {
+        id: noteText
+        visible: text !== ""
+        x: nameText.width + Style.space(6)
+        anchors.baseline: nameText.baseline
+        textFormat: Text.PlainText
+        text: row.note
+        color: row.look.dim
+        font.family: row.look.fontFamily
+        font.pixelSize: row.look.small
+        font.features: { "tnum": 1 }
+      }
     }
 
     Repeater {

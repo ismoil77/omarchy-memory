@@ -15,6 +15,9 @@ Rectangle {
   property bool selected: false
   property bool danger: false
   property bool compact: false
+  // Other labels this button can show ("Show details" / "Hide details", "9%" / "100%"):
+  // it is as wide as the widest, so changing the label moves nothing beside it.
+  property var sizeSamples: []
   signal clicked()
 
   readonly property color fillColor: primary ? look.accentFill : selected ? look.ink : "transparent"
@@ -26,10 +29,29 @@ Rectangle {
   // elides to the button's width, so the width must not depend on the label.
   readonly property real iconWidth: iconText !== "" ? iconMetrics.width + Style.space(6) : 0
   readonly property real pad: Style.space(compact ? 14 : 20)
-  implicitWidth: iconWidth + labelMetrics.width + pad
+  readonly property real labelWidth: {
+    var w = labelMetrics.width
+    for (var i = 0; i < sampleRepeater.count; i++) {
+      var m = sampleRepeater.itemAt(i)
+      if (m) w = Math.max(w, m.advance)
+    }
+    return w
+  }
+  implicitWidth: iconWidth + labelWidth + pad
   implicitHeight: Math.max(labelMetrics.height, iconMetrics.height) + Style.space(compact ? 4 : 12)
 
-  TextMetrics { id: labelMetrics; text: action.text; font.family: action.look.fontFamily; font.pixelSize: action.look.small; font.bold: true }
+  TextMetrics { id: labelMetrics; text: action.text; font.family: action.look.fontFamily; font.pixelSize: action.look.small; font.bold: true; font.features: { "tnum": 1 } }
+  // One measure per sample; Items, not TextMetrics, so a Repeater can hold them.
+  Repeater {
+    id: sampleRepeater
+    model: action.sizeSamples
+    delegate: Item {
+      required property var modelData
+      readonly property real advance: sampleMetrics.width
+      visible: false
+      TextMetrics { id: sampleMetrics; text: String(modelData); font.family: action.look.fontFamily; font.pixelSize: action.look.small; font.bold: true; font.features: { "tnum": 1 } }
+    }
+  }
   TextMetrics { id: iconMetrics; text: action.iconText || " "; font.family: action.look.fontFamily; font.pixelSize: action.look.body }
   radius: Math.round(Style.space(compact ? 6 : 8))
   color: area.containsMouse && !primary && !selected ? look.surfaceHover : fillColor
@@ -62,6 +84,7 @@ Rectangle {
       font.family: action.look.fontFamily
       font.pixelSize: action.look.small
       font.bold: true
+      font.features: { "tnum": 1 }
       elide: Text.ElideRight
       width: Math.max(0, Math.min(labelMetrics.width + 1, action.width - action.pad - action.iconWidth))
     }
