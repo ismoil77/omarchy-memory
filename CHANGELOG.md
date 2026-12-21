@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.4
+
+- Percent is back in the bar switch: available / used / %. The icon stays on right click and `m`.
+
 ## 2.3.3
 
 - The switch for what the bar shows has two choices, available and used, and no card of its own:

@@ -963,8 +963,8 @@ Panel {
             }
 
             // ---------- What the bar shows ----------
-            // Two choices only, no card of its own: a quiet caption and a small switch.
-            // Percent and the icon stay on right click and the `m` key.
+            // Three choices, no card of its own: a quiet caption and a small switch.
+            // The icon stays on right click and the `m` key.
             Item {
               width: parent.width
               implicitHeight: barSwitch.implicitHeight
