@@ -44,6 +44,11 @@ Item {
   readonly property int hero: px(Style.font.display, 26)
   readonly property int heroLarge: px(Style.font.displayLarge, 30)
   readonly property int bottomPad: Style.space(10)
+  // The family's popup width: room for a figure with its note on one line
+  // and for a legend or a row of buttons without wrapping.
+  readonly property int popupWidth: Math.round(Style.space(420) * textScale)
+  // For a popup that lists apps or processes in columns.
+  readonly property int popupWidthWide: Math.round(Style.space(560) * textScale)
 
   // The popup's background as seen: a translucent one is judged over the theme's own background.
   readonly property string background: Contrast.flatten(String(Commons.Color.popups.background), String(Commons.Color.background))

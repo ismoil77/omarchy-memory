@@ -16,6 +16,9 @@ Item {
   property string say: ""
   property color sayColor: look.dim
   property bool sayBeside: false
+  // A short figure on the big figure's line, right after it ("2h 13m", "21 of 31 GB"):
+  // what the figure needs to be read. Always there when set; the sentence then runs below.
+  property string aside: ""
   readonly property bool sayIsBeside: sayInline.visible
   property string chip: ""
   property color tone: look.accentFill
@@ -25,15 +28,17 @@ Item {
 
   Rectangle {
     id: mark
-    // Even, so the glyph's centre falls on a whole pixel.
-    width: 2 * Math.round(header.look.hero * 1.75 / 2)
+    // As tall as the NAME and the figure together, so the mark and the text
+    // read as one block; even, so the glyph's centre falls on a whole pixel.
+    readonly property real block: nameText.implicitHeight + labels.spacing + (valueRow.visible ? valueRow.height : 0)
+    width: 2 * Math.round(Math.max(header.look.hero * 1.75, block) / 2)
     height: width
     radius: Math.round(width * 0.27)
     color: Util.alpha(header.tone, 0.15)
     border.width: 1.5
     border.color: Util.alpha(header.tone, 0.45)
     anchors.left: parent.left
-    anchors.verticalCenter: parent.verticalCenter
+    anchors.top: labels.top
 
     Behavior on color { ColorAnimation { duration: header.look.fade } }
 
@@ -42,7 +47,7 @@ Item {
       text: header.glyph
       color: header.toneText
       fontFamily: header.look.fontFamily
-      pixelSize: 2 * Math.round(header.look.hero / 2)
+      pixelSize: 2 * Math.round(mark.width * 0.52 / 2)
     }
   }
 
@@ -51,7 +56,7 @@ Item {
     anchors.left: mark.right
     anchors.leftMargin: Style.space(12)
     anchors.right: parent.right
-    anchors.verticalCenter: parent.verticalCenter
+    anchors.top: parent.top
     spacing: Style.space(1)
 
     // The chip sits beside the name and the figure only: the sentence below
@@ -59,6 +64,7 @@ Item {
     readonly property real besideChip: width - (chipItem.visible ? chipItem.width + Style.space(8) : 0)
 
     Text {
+      id: nameText
       width: parent.besideChip
       textFormat: Text.PlainText
       text: header.name.toUpperCase()
@@ -71,6 +77,7 @@ Item {
     }
 
     Item {
+      id: valueRow
       visible: header.value !== ""
       width: parent.width
       height: valueText.height
@@ -78,7 +85,7 @@ Item {
       // Beside the figure only when the whole sentence fits there, with two
       // characters to spare so a figure growing by one does not flip it. It sits on
       // the figure's baseline, below the chip, so it may run under the chip.
-      readonly property bool fits: header.sayBeside && header.say !== ""
+      readonly property bool fits: header.sayBeside && header.say !== "" && header.aside === ""
           && valueText.contentWidth + Style.space(10) + sayInline.implicitWidth + header.look.small * 2 <= width
 
       Text {
@@ -90,6 +97,21 @@ Item {
         font.family: header.look.fontFamily
         font.pixelSize: header.look.heroLarge
         font.bold: true
+        font.features: { "tnum": 1 }
+        elide: Text.ElideRight
+      }
+
+      Text {
+        id: asideInline
+        visible: header.aside !== ""
+        x: valueText.contentWidth + Style.space(10)
+        width: Math.max(0, labels.besideChip - x)
+        anchors.baseline: valueText.baseline
+        textFormat: Text.PlainText
+        text: header.aside
+        color: header.look.dim
+        font.family: header.look.fontFamily
+        font.pixelSize: header.look.body
         font.features: { "tnum": 1 }
         elide: Text.ElideRight
       }

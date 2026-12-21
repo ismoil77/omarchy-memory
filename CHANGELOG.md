@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.2
+
+- The popup no longer moves while it is open. Omarchy's KeyboardPanel centres the card on its
+  anchor's live position and width (`anchorScreenPos.x + anchorW / 2`, no animation); the bar label
+  ("9.6G" → "69%") and the neighbours on the bar change both. The popup is now anchored to an item
+  that holds the button's place from the moment it opened until it closes. The bar stays exactly as
+  wide as its text.
+- kit 2.4.0; the popup width is `Look.popupWidthWide`.
+
 ## 2.2.1
 
 - Omarchy 4.6+ adds the label's width to the bar slot itself: `slotSize` is the icon slot again (the

@@ -408,6 +408,7 @@ Panel {
   }
 
   onOpenedChanged: {
+    if (opened) freezeAnchor()
     if (opened) {
       poll()
     } else {
@@ -480,14 +481,39 @@ Panel {
   }
 
   // ---------- popup ----------
+  // Where the button was when the popup opened, in the bar window's own
+  // coordinates, held until it closes. KeyboardPanel places the card at
+  // anchor.x + anchor.width / 2 every time either changes, with no animation:
+  // a label going from "9.6G" to "69%", or a neighbour widget growing, moved
+  // the whole popup. A child of the button would move with it, so this lives
+  // in the window's content item.
+  Item {
+    id: popupAnchor
+    parent: button.QsWindow.window ? button.QsWindow.window.contentItem : root
+    enabled: false
+  }
+
+  function freezeAnchor() {
+    var win = button.QsWindow.window
+    if (!win || !win.contentItem) return
+    var at = button.mapToItem(win.contentItem, 0, 0)
+    popupAnchor.x = at.x
+    popupAnchor.y = at.y
+    popupAnchor.width = button.width
+    popupAnchor.height = button.height
+  }
+
+
   KeyboardPanel {
     id: panel
-    anchorItem: button
+    // Frozen while open: the shell centres the popup on its anchor's live place and
+    // width, which change with this label and with the neighbours on the bar.
+    anchorItem: root.opened ? popupAnchor : button
     owner: root
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Math.round(Style.space(560) * skin.textScale))
+    contentWidth: panel.fittedContentWidth(skin.popupWidthWide)
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight + skin.bottomPad)
 
     // Built the first time the popup opens, not at shell start on every monitor.
