@@ -493,6 +493,8 @@ Panel {
     enabled: false
   }
 
+  Component.onCompleted: freezeAnchor()
+
   function freezeAnchor() {
     var win = button.QsWindow.window
     if (!win || !win.contentItem) return
@@ -508,7 +510,9 @@ Panel {
     id: panel
     // Frozen while open: the shell centres the popup on its anchor's live place and
     // width, which change with this label and with the neighbours on the bar.
-    anchorItem: root.opened ? popupAnchor : button
+    // Always the frozen anchor: while the popup fades out on close it must not
+    // follow the button either. It is set again each time the popup opens.
+    anchorItem: popupAnchor
     owner: root
     bar: root.bar
     open: root.opened
