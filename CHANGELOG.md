@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.3
+
+- The switch for what the bar shows has two choices, available and used, and no card of its own:
+  a quiet caption "НА ПАНЕЛИ" and a small switch. Percent and the icon stay on right click and `m`.
+
 ## 2.3.2
 
 - kit 2.7.3: the header no longer has a binding loop on the big figure's width.
