@@ -38,7 +38,11 @@ Item {
     id: mark
     // As tall as the NAME and the figure together, so the mark and the text
     // read as one block; even, so the glyph's centre falls on a whole pixel.
-    readonly property real block: nameText.implicitHeight + labels.spacing + (valueRow.visible ? valueText.height : 0)
+    // From the fonts, not the laid-out Texts: their widths hang on the mark's width.
+    readonly property real block: Math.ceil(nameMetrics.height) + labels.spacing + (valueRow.visible ? Math.ceil(valueMetrics.height) : 0)
+
+    FontMetrics { id: nameMetrics; font.family: header.look.fontFamily; font.pixelSize: header.look.small; font.bold: true }
+    FontMetrics { id: valueMetrics; font.family: header.look.fontFamily; font.pixelSize: header.look.heroLarge; font.bold: true }
     width: 2 * Math.round(Math.max(header.look.hero * 1.75, block) / 2)
     height: width
     radius: Math.round(width * 0.27)
