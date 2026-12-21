@@ -32,6 +32,7 @@ Item {
   // Small controls on the NAME's line, right after it and level with the chip
   // ("19.3G · 11.7G · 38%" for what the bar shows). The header stays two lines.
   property alias nameSide: nameSideRow.data
+  readonly property real nameSideBottom: nameSideRow.children.length > 0 ? nameSideRow.y + nameSideRow.height + Style.space(3) : 0
   readonly property real nameSideRoom: nameSideRow.children.length > 0 ? nameSideRow.implicitWidth + Style.space(10) : 0
   readonly property real trailingRoom: trailingRow.children.length > 0 ? trailingRow.implicitWidth + Style.space(10) : 0
   property color tone: look.accentFill
@@ -44,7 +45,7 @@ Item {
     // As tall as the NAME and the figure together, so the mark and the text
     // read as one block; even, so the glyph's centre falls on a whole pixel.
     // From the fonts, not the laid-out Texts: their widths hang on the mark's width.
-    readonly property real block: Math.ceil(nameMetrics.height) + labels.spacing + (valueRow.visible ? Math.ceil(valueMetrics.height) : 0)
+    readonly property real block: Math.max(Math.ceil(nameMetrics.height), header.nameSideBottom) + labels.spacing + (valueRow.visible ? Math.ceil(valueMetrics.height) : 0)
 
     FontMetrics { id: nameMetrics; font.family: header.look.fontFamily; font.pixelSize: header.look.small; font.bold: true }
     FontMetrics { id: valueMetrics; font.family: header.look.fontFamily; font.pixelSize: header.look.heroLarge; font.bold: true }
@@ -83,7 +84,8 @@ Item {
     Item {
       id: nameLine
       width: parent.width
-      height: nameText.height
+      // A switch beside the NAME is taller than it: the figure starts below the switch.
+      height: Math.max(nameText.height, header.nameSideBottom)
 
       Text {
         id: nameText
@@ -124,7 +126,7 @@ Item {
       // Two lines (a wrapped sentence, or an aside over it) would rise to the chip's
       // height: they start just below the chip instead.
       readonly property real fullWidth: Math.max(0, width - besideX - header.trailingRoom)
-      readonly property real chipClear: stacked && chipItem.visible ? chipItem.height - nameText.height - labels.spacing + Style.space(2) : 0
+      readonly property real chipClear: stacked && chipItem.visible ? chipItem.height - nameLine.height - labels.spacing + Style.space(2) : 0
       readonly property bool oneLine: header.aside === "" && sayFull.lineCount === 1
       readonly property bool stacked: fits && (header.aside !== "" || !oneLine)
       readonly property real besideWidth: fullWidth
