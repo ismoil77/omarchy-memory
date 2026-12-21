@@ -542,14 +542,9 @@ Panel {
               look: skin
               glyph: root.icon
               name: root.tr("title")
-              value: root.mem.ready ? Model.percent(root.mem.usedFraction) : "—"
-              // "available" is the number the bar shows by default (MemAvailable),
-              // so it is always here; the legend's "free" below is MemFree.
-              sayBeside: true
-              say: !root.mem.ready ? root.tr("reading")
-                 : (root.mood.why !== "" ? root.tr(root.mood.why)
-                    : root.tr("usedOf", { used: root.kb(root.mem.usedKb), total: root.kb(root.mem.totalKb) }))
-                   + " · " + root.tr("availNow", { avail: root.kb(root.mem.availKb) })
+              // The big figure is what the switch beside the name picks.
+              value: Model.headerValue(root.cfg, root.display, root.mem)
+              say: Model.headerSay(root.cfg, root.display, root.mem, root.mood.why)
               sayColor: root.mood.level === "calm" ? skin.dim : skin.levelText(root.kitLevel)
               chip: root.mem.ready ? root.tr(root.mood.level) : ""
               tone: skin.levelFill(root.kitLevel)
