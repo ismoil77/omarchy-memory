@@ -45,6 +45,7 @@ var en = {
   noSwap: "no swap",
 
   sectionApps: "Apps",
+  sectionBar: "On the bar",
   collecting: "Collecting…",
   growing: "↑ growing",
   inSwap: "+{n} in swap",
@@ -121,6 +122,7 @@ var ru = {
   noSwap: "swap нет",
 
   sectionApps: "Приложения",
+  sectionBar: "На панели",
   collecting: "Собираю…",
   growing: "↑ растёт",
   inSwap: "+{n} в swap",

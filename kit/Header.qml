@@ -4,8 +4,9 @@ import qs.Commons
 // The top of every popup in the family: a glyph in a square tinted with the
 // state, the widget's NAME, one big figure, what is going on in words, and a
 // status chip. `tone`/`toneText` are a level's graphic and text colours.
-// `sayBeside`: the words sit on the figure's line, after it, when they fit
-// there; otherwise (or by default) they run below, the whole width.
+// The words stand beside the figure, on its line (two lines at most, one under
+// an `aside`); only a sentence too long for that runs below, the whole width.
+// `sayBeside: false` is for nothing in this family: STYLE.md forbids it.
 // `trailing`: small controls (a Segmented) at the right end of the figure's
 // line, under the chip; the figure and the words beside it leave them room.
 Item {
@@ -17,11 +18,14 @@ Item {
   property string value: ""
   property string say: ""
   property color sayColor: look.dim
-  property bool sayBeside: false
+  property bool sayBeside: true
   // A short figure on the big figure's line, right after it ("2h 13m", "21 of 31 GB"):
-  // what the figure needs to be read. Always there when set; the sentence then runs below.
+  // what the figure needs to be read. Always there when set; the sentence goes under it,
+  // still beside the figure, when it fits on one line.
   property string aside: ""
-  readonly property bool sayIsBeside: sayInline.visible
+  readonly property bool sayIsBeside: valueRow.visible && valueRow.fits
+  // Where the words beside the figure start, from the header's top (for tests).
+  readonly property real besideTop: labels.y + valueRow.y + beside.y
   property string chip: ""
   property alias trailing: trailingRow.data
   readonly property real trailingRoom: trailingRow.children.length > 0 ? trailingRow.implicitWidth + Style.space(10) : 0
@@ -34,7 +38,7 @@ Item {
     id: mark
     // As tall as the NAME and the figure together, so the mark and the text
     // read as one block; even, so the glyph's centre falls on a whole pixel.
-    readonly property real block: nameText.implicitHeight + labels.spacing + (valueRow.visible ? valueRow.height : 0)
+    readonly property real block: nameText.implicitHeight + labels.spacing + (valueRow.visible ? valueText.height : 0)
     width: 2 * Math.round(Math.max(header.look.hero * 1.75, block) / 2)
     height: width
     radius: Math.round(width * 0.27)
@@ -84,13 +88,25 @@ Item {
       id: valueRow
       visible: header.value !== ""
       width: parent.width
-      height: valueText.height
+      height: Math.max(valueText.height, beside.y + beside.height)
 
-      // Beside the figure only when the whole sentence fits there, with two
-      // characters to spare so a figure growing by one does not flip it. It sits on
-      // the figure's baseline, below the chip, so it may run under the chip.
-      readonly property bool fits: header.sayBeside && header.say !== "" && header.aside === ""
-          && valueText.contentWidth + Style.space(10) + sayInline.implicitWidth + header.look.small * 2 + header.trailingRoom <= width
+      // Everything that explains the figure stands beside it, on its line: the short
+      // `aside` figure and the sentence, stacked to the right of the number and
+      // ending on its baseline. No third line under the figure. The sentence moves
+      // below only when it would not fit there in two lines (one under an aside),
+      // with two characters to spare so a figure growing by one does not flip it.
+      readonly property real besideX: valueText.contentWidth + Style.space(12)
+      // One line of words sits on the baseline, below the chip, and may run under it.
+      // Two lines (a wrapped sentence, or an aside over it) would rise to the chip's
+      // height: they start just below the chip instead.
+      readonly property real fullWidth: Math.max(0, width - besideX - header.trailingRoom)
+      readonly property real chipClear: stacked && chipItem.visible ? chipItem.height - nameText.height - labels.spacing + Style.space(2) : 0
+      readonly property bool oneLine: header.aside === "" && sayFull.lineCount === 1
+      readonly property bool stacked: fits && (header.aside !== "" || !oneLine)
+      readonly property real besideWidth: fullWidth
+      readonly property int sayLines: header.aside !== "" ? 1 : 2
+      readonly property bool fits: header.sayBeside && header.say !== ""
+          && (oneLine || fullWidth > header.look.small * 6 && sayProbe.lineCount > 0 && sayProbe.lineCount <= sayLines)
 
       Text {
         id: valueText
@@ -105,21 +121,6 @@ Item {
         elide: Text.ElideRight
       }
 
-      Text {
-        id: asideInline
-        visible: header.aside !== ""
-        x: valueText.contentWidth + Style.space(10)
-        width: Math.max(0, valueText.width - x)
-        anchors.baseline: valueText.baseline
-        textFormat: Text.PlainText
-        text: header.aside
-        color: header.look.dim
-        font.family: header.look.fontFamily
-        font.pixelSize: header.look.body
-        font.features: { "tnum": 1 }
-        elide: Text.ElideRight
-      }
-
       Row {
         id: trailingRow
         anchors.right: parent.right
@@ -127,22 +128,77 @@ Item {
         spacing: Style.space(6)
       }
 
+      // Measures the sentence at the width beside the figure, less the spare.
       Text {
-        id: sayInline
-        visible: parent.fits
-        x: valueText.contentWidth + Style.space(10)
-        anchors.baseline: valueText.baseline
+        id: sayProbe
+        visible: false
+        width: Math.max(1, valueRow.fullWidth - header.look.small * 2)
         textFormat: Text.PlainText
         text: header.say
-        color: header.sayColor
         font.family: header.look.fontFamily
         font.pixelSize: header.look.small
+        wrapMode: Text.WordWrap
+      }
+
+      Text {
+        id: sayFull
+        visible: false
+        width: Math.max(1, valueRow.fullWidth - header.look.small * 2)
+        textFormat: Text.PlainText
+        text: header.say
+        font.family: header.look.fontFamily
+        font.pixelSize: header.look.small
+        wrapMode: Text.WordWrap
+      }
+
+      FontMetrics {
+        id: sayMetrics
+        font.family: header.look.fontFamily
+        font.pixelSize: header.look.small
+      }
+
+      Column {
+        id: beside
+        x: valueRow.besideX
+        width: valueRow.besideWidth
+        // The last line's baseline on the figure's baseline; never above the row.
+        y: Math.max(valueRow.chipClear, valueText.baselineOffset - (height - (valueRow.fits ? sayMetrics.descent : asideMetrics.descent)))
+        spacing: 0
+
+        Text {
+          id: asideInline
+          visible: header.aside !== ""
+          width: parent.width
+          textFormat: Text.PlainText
+          text: header.aside
+          color: header.look.dim
+          font.family: header.look.fontFamily
+          font.pixelSize: header.look.body
+          font.features: { "tnum": 1 }
+          elide: Text.ElideRight
+          FontMetrics { id: asideMetrics; font: asideInline.font }
+        }
+
+        Text {
+          id: sayInline
+          visible: valueRow.fits
+          width: parent.width
+          textFormat: Text.PlainText
+          text: header.say
+          color: header.sayColor
+          font.family: header.look.fontFamily
+          font.pixelSize: header.look.small
+          font.features: { "tnum": 1 }
+          wrapMode: Text.WordWrap
+          maximumLineCount: valueRow.sayLines
+          elide: Text.ElideRight
+        }
       }
     }
 
     Text {
       id: sayBelow
-      visible: text !== "" && !sayInline.visible
+      visible: text !== "" && !header.sayIsBeside
       width: parent.width
       textFormat: Text.PlainText
       text: header.say
