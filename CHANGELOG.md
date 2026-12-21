@@ -3,8 +3,8 @@
 ## 2.2.1
 
 - Omarchy 4.6+ adds the label's width to the bar slot itself: `slotSize` is the icon slot again (the
-  label was counted twice). The label is padded to one width with figure spaces, so the slot, and the
-  popup anchored to it, still keep their place when the number changes.
+  label was counted twice, leaving a gap). The bar is exactly as wide as its text.
+- App icons: no tile behind them any more, just larger (2.6× the text size).
 
 ## 2.2.0
 
