@@ -103,6 +103,30 @@ test("verdict: pressure and swap against oomd's lines, not used percent", () => 
   assert.equal(M.kitLevel("calm"), "good")
 })
 
+test("verdict: a reading on a line does not blink, the level drops a margin below it", () => {
+  const oom = { swapLimit: 0.9, pressureLimit: 0.5, durationSec: 20 }
+  const mem = (avail, swapUsed) => M.summarize({ MemTotal: 100, MemAvailable: avail, MemFree: avail, SwapTotal: 100, SwapFree: 100 - swapUsed })
+  const tight = M.verdict(mem(50, 10), { full: 10 }, oom)                // line: 10%
+  assert.equal(tight.level, "tight")
+  assert.equal(M.verdict(mem(50, 10), { full: 9 }, oom).level, "calm")    // without the last verdict
+  assert.deepEqual(plain(M.verdict(mem(50, 10), { full: 9 }, oom, tight)), { level: "tight", why: "whyPressure" })
+  assert.equal(M.verdict(mem(50, 10), { full: 6.9 }, oom, tight).level, "calm")
+  // Danger steps down to tight first, then to calm.
+  const danger = M.verdict(mem(50, 86), { full: 0 }, oom)                 // swap line: 85%
+  assert.equal(M.verdict(mem(50, 84), { full: 0 }, oom, danger).level, "danger")
+  const back = M.verdict(mem(50, 81), { full: 0 }, oom, danger)
+  assert.deepEqual(plain(back), { level: "tight", why: "whySwap" })
+  assert.equal(M.verdict(mem(50, 66), { full: 0 }, oom, back).level, "tight")   // tight line 67.5%
+  assert.equal(M.verdict(mem(50, 64), { full: 0 }, oom, back).level, "calm")
+  // Free memory: tight below 12%, left at 14%.
+  const low = M.verdict(mem(11, 0), null, null)
+  assert.equal(M.verdict(mem(13, 0), null, null, low).level, "tight")
+  assert.equal(M.verdict(mem(14.5, 0), null, null, low).level, "calm")
+  // Going up is never held back.
+  assert.equal(M.verdict(mem(50, 10), { full: 31 }, oom, tight).level, "danger")
+  assert.equal(M.verdict(mem(50, 10), { full: 0 }, oom, { level: "nonsense" }).level, "calm")
+})
+
 test("history keeps the last `cap` values", () => {
   let h = []
   for (let i = 0; i < 5; i++) h = M.pushHistory(h, i, 3)
@@ -172,4 +196,13 @@ test("+ / - walk the presets from any count", () => {
   assert.equal(M.stepPreset([5, 10, 15], 12, -1), 10)
   assert.equal(M.stepPreset([5, 10, 15], 15, 1), 15)
   assert.equal(M.stepPreset([5, 10, 15], 5, -1), 5)
+})
+
+test("fixedKb keeps one width for a figure that changes every second", () => {
+  const f = "\u2007"
+  assert.equal(M.fixedKb(641), f + "641k")
+  assert.equal(M.fixedKb(0), f + f + f + "0k")
+  assert.equal(M.fixedKb(2048), f + f + f + "2M")
+  assert.equal(M.fixedKb(5 * 1024 * 1024), f + "5.0G")
+  assert.equal(M.fixedKb(1023 * 1024), "1023M")
 })

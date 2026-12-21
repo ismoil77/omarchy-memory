@@ -71,6 +71,27 @@ class Apps(unittest.TestCase):
                 out = apps.collect(root)
         self.assertEqual([(g["name"], g["rss"], g["ids"]) for g in out], [("node", 300, ["1:111"])])
 
+    def test_pss_counts_shared_pages_once_and_rss_stands_in_without_it(self):
+        with tempfile.TemporaryDirectory() as root:
+            proc(root, 1, b"chrome\0--type=renderer\0", 400)
+            proc(root, 2, b"chrome\0--type=gpu-process\0", 300)
+            proc(root, 3, b"node\0a.js\0", 120)              # no smaps_rollup
+            proc(root, 4, b"code\0", 90)
+            for pid, pss in ((1, 150), (2, 100)):
+                with open(os.path.join(root, str(pid), "smaps_rollup"), "w") as f:
+                    f.write("00400000-7fff [rollup]\nRss:\t%d kB\nPss:\t%d kB\n" % (pss * 2, pss))
+            rollup = os.path.join(root, "4", "smaps_rollup")
+            with open(rollup, "w") as f:
+                f.write("Pss:\t1 kB\n")
+            os.chmod(rollup, 0)                                # another user's process
+            out = apps.collect(root)
+        names = [(g["name"], g["rss"]) for g in out]
+        if os.geteuid() == 0:  # root reads a mode-0 file: then its Pss line is used
+            names = [n for n in names if n[0] != "code"]
+        else:
+            self.assertIn(("code", 90), names)
+        self.assertEqual([n for n in names if n[0] != "code"], [("chrome", 250), ("node", 120)])
+
     def test_app_name(self):
         self.assertEqual(apps.app_name(b"/usr/bin/python3\0x.py"), "python3")
         self.assertEqual(apps.app_name(b"php-fpm: pool www"), "php-fpm")

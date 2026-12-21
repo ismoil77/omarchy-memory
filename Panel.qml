@@ -68,7 +68,8 @@ Panel {
   property var vmstat: null
   property real vmstatAt: 0
   property var rate: ({ inKb: 0, outKb: 0 })
-  readonly property var mood: Model.verdict(mem, pressure, oom)
+  // Set after each reading from the last one (see Model.verdict: no blinking on a line).
+  property var mood: Model.verdict(mem, pressure, oom)
   readonly property string kitLevel: Model.kitLevel(mood.level)
   property var memHistory: []
   property var pressureHistory: []
@@ -176,6 +177,7 @@ Panel {
     // Keep the last good reading if a poll returns nothing.
     if (next.ready) mem = next
     pressure = Model.parsePressure(pressureFile.text())
+    mood = Model.verdict(mem, pressure, oom, mood)
     if (tick) {
       memHistory = Model.pushHistory(memHistory, mem.usedFraction, historySize)
       pressureHistory = Model.pushHistory(pressureHistory, pressure ? Math.min(1, pressure.full / pressureLimit) : 0, historySize)
@@ -460,7 +462,10 @@ Panel {
     id: barLabelMetrics
     font.family: button.fontFamily
     font.pixelSize: button.fontSize
-    text: button.labelText
+    // The widest label any text mode can show, not the label itself: the bar
+    // slot (and the popup anchored to it) keeps its place when the number or
+    // the mode changes.
+    text: "00.0G"
   }
 
   BarIconButton {
@@ -489,7 +494,7 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Math.round(Style.space(410) * skin.textScale))
+    contentWidth: panel.fittedContentWidth(Math.round(Style.space(560) * skin.textScale))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight + skin.bottomPad)
 
     // Built the first time the popup opens, not at shell start on every monitor.
@@ -536,9 +541,13 @@ Panel {
               glyph: root.icon
               name: root.tr("title")
               value: root.mem.ready ? Model.percent(root.mem.usedFraction) : "—"
+              // "available" is the number the bar shows by default (MemAvailable),
+              // so it is always here; the legend's "free" below is MemFree.
+              sayBeside: true
               say: !root.mem.ready ? root.tr("reading")
-                 : root.mood.why !== "" ? root.tr(root.mood.why)
-                 : root.tr("usedOf", { used: root.kb(root.mem.usedKb), total: root.kb(root.mem.totalKb) })
+                 : (root.mood.why !== "" ? root.tr(root.mood.why)
+                    : root.tr("usedOf", { used: root.kb(root.mem.usedKb), total: root.kb(root.mem.totalKb) }))
+                   + " · " + root.tr("availNow", { avail: root.kb(root.mem.availKb) })
               sayColor: root.mood.level === "calm" ? skin.dim : skin.levelText(root.kitLevel)
               chip: root.mem.ready ? root.tr(root.mood.level) : ""
               tone: skin.levelFill(root.kitLevel)
@@ -585,6 +594,7 @@ Panel {
               Kit.Tile {
                 look: skin
                 caption: root.tr("tilePressure")
+                detailLines: 2
                 value: root.pressure ? Model.pressureText(root.pressure.full) : "—"
                 fraction: root.pressure ? Math.min(1, root.pressure.full / (root.pressureLimit * 1.25)) : 0
                 mark: 0.8
@@ -596,6 +606,10 @@ Panel {
               Kit.Tile {
                 look: skin
                 caption: root.tr("tileSwap")
+                detailLines: 2
+                // Swap traffic beside the caption: fixed-width figures, so it does not jump.
+                aside: root.mem.swapTotalKb > 0 && root.rate.inKb + root.rate.outKb >= 64
+                       ? root.tr("tileSwapRate", { in: Model.fixedKb(root.rate.inKb), out: Model.fixedKb(root.rate.outKb) }) : ""
                 value: root.mem.swapTotalKb > 0 ? Model.percent(root.mem.swapFraction) : root.tr("noSwap")
                 fraction: root.mem.swapTotalKb > 0 ? root.mem.swapFraction : -1
                 mark: root.oom ? root.oom.swapLimit : -1
@@ -603,8 +617,7 @@ Panel {
                 detail: root.mem.swapTotalKb <= 0 ? ""
                       : (root.oom ? root.tr("tileSwapKill", { used: root.kb(root.mem.swapUsedKb), total: root.kb(root.mem.swapTotalKb), limit: Model.percent(root.oom.swapLimit) })
                                   : root.tr("tileSwapPlain", { used: root.kb(root.mem.swapUsedKb), total: root.kb(root.mem.swapTotalKb) }))
-                        + (root.rate.inKb + root.rate.outKb >= 64
-                           ? "\n" + root.tr("tileSwapRate", { in: root.kb(root.rate.inKb), out: root.kb(root.rate.outKb) }) : "")
+
               }
 
             }
@@ -616,6 +629,7 @@ Panel {
                 visible: root.zram !== null && root.zram.origKb > 0
                 look: skin
                 caption: root.tr("tileZram")
+                detailLines: 2
                 value: Model.ratioText(root.cfg, root.zram)
                 detail: root.zram ? root.tr("tileZramDetail", { orig: root.kb(root.zram.origKb), used: root.kb(root.zram.usedKb) }) : ""
               }
@@ -623,6 +637,7 @@ Panel {
               Kit.Tile {
                 look: skin
                 caption: root.tr("tileCache")
+                detailLines: 2
                 value: root.kb(root.mem.cacheKb)
                 detail: root.freeState === "freeing" ? root.tr("freeing")
                       : root.freeState === "done" ? (root.freedKb >= 1024 ? root.tr("freed", { n: root.kb(root.freedKb) }) : root.tr("freedNone"))
@@ -703,7 +718,8 @@ Panel {
                     Kit.AppIcon {
                       id: appIcon
                       look: skin
-                      size: Math.round(skin.small * 1.9)
+                      size: Math.round(skin.small * 2.3)
+                      framed: true
                       name: appRow.title
                       source: Quickshell.iconPath(appRow.entry && appRow.entry.icon ? appRow.entry.icon : appRow.modelData.name, true)
                       anchors.left: parent.left
@@ -711,17 +727,20 @@ Panel {
                       anchors.verticalCenter: parent.verticalCenter
                     }
 
-                    Column {
+                    // One line for every row: the title, then (dimmer) the inner name,
+                    // "growing" and swap. Rows keep one height, nothing shifts.
+                    Item {
                       id: nameCol
                       anchors.left: appIcon.right
                       anchors.leftMargin: Style.space(10)
                       anchors.right: tail.left
                       anchors.rightMargin: Style.space(8)
                       anchors.verticalCenter: parent.verticalCenter
-                      spacing: Style.space(1)
+                      implicitHeight: titleText.implicitHeight
 
                       Text {
-                        width: parent.width
+                        id: titleText
+                        width: Math.min(implicitWidth, parent.width)
                         textFormat: Text.PlainText
                         text: (appRow.open ? "▾ " : "") + appRow.title
                               + (appRow.modelData.count > 1 ? "  ×" + appRow.modelData.count : "")
@@ -733,8 +752,10 @@ Panel {
                       }
 
                       Text {
-                        visible: text !== ""
-                        width: parent.width
+                        visible: text !== "" && width > Style.space(24)
+                        x: titleText.width + Style.space(10)
+                        width: parent.width - x
+                        anchors.baseline: titleText.baseline
                         textFormat: Text.PlainText
                         text: [appRow.title.toLowerCase() !== appRow.modelData.name.toLowerCase() ? appRow.modelData.name : "",
                                appItem.growing ? root.tr("growing") : "",
@@ -975,6 +996,12 @@ Panel {
               version: root.version
             }
           }
+        }
+
+        // Content fades out at the edges instead of being cut by them.
+        Kit.ScrollFade {
+          anchors.fill: scroller
+          flick: scroller
         }
       }
     }

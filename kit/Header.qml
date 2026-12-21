@@ -4,6 +4,8 @@ import qs.Commons
 // The top of every popup in the family: a glyph in a square tinted with the
 // state, the widget's NAME, one big figure, what is going on in words, and a
 // status chip. `tone`/`toneText` are a level's graphic and text colours.
+// `sayBeside`: the words sit on the figure's line, after it, when they fit
+// there; otherwise (or by default) they run below, the whole width.
 Item {
   id: header
 
@@ -13,6 +15,8 @@ Item {
   property string value: ""
   property string say: ""
   property color sayColor: look.dim
+  property bool sayBeside: false
+  readonly property bool sayIsBeside: sayInline.visible
   property string chip: ""
   property color tone: look.accentFill
   property color toneText: look.accentText
@@ -66,21 +70,46 @@ Item {
       elide: Text.ElideRight
     }
 
-    Text {
-      visible: text !== ""
-      width: parent.besideChip
-      textFormat: Text.PlainText
-      text: header.value
-      color: header.look.ink
-      font.family: header.look.fontFamily
-      font.pixelSize: header.look.heroLarge
-      font.bold: true
-      font.features: { "tnum": 1 }
-      elide: Text.ElideRight
+    Item {
+      visible: header.value !== ""
+      width: parent.width
+      height: valueText.height
+
+      // Beside the figure only when the whole sentence fits there, with two
+      // characters to spare so a figure growing by one does not flip it. It sits on
+      // the figure's baseline, below the chip, so it may run under the chip.
+      readonly property bool fits: header.sayBeside && header.say !== ""
+          && valueText.contentWidth + Style.space(10) + sayInline.implicitWidth + header.look.small * 2 <= width
+
+      Text {
+        id: valueText
+        width: labels.besideChip
+        textFormat: Text.PlainText
+        text: header.value
+        color: header.look.ink
+        font.family: header.look.fontFamily
+        font.pixelSize: header.look.heroLarge
+        font.bold: true
+        font.features: { "tnum": 1 }
+        elide: Text.ElideRight
+      }
+
+      Text {
+        id: sayInline
+        visible: parent.fits
+        x: valueText.contentWidth + Style.space(10)
+        anchors.baseline: valueText.baseline
+        textFormat: Text.PlainText
+        text: header.say
+        color: header.sayColor
+        font.family: header.look.fontFamily
+        font.pixelSize: header.look.small
+      }
     }
 
     Text {
-      visible: text !== ""
+      id: sayBelow
+      visible: text !== "" && !sayInline.visible
       width: parent.width
       textFormat: Text.PlainText
       text: header.say

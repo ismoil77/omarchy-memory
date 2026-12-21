@@ -8,6 +8,7 @@ var en = {
   title: "Memory",
   reading: "Reading…",
   usedOf: "{used} used of {total}",
+  availNow: "{avail} available",
   calm: "calm",
   tight: "tight",
   danger: "danger",
@@ -32,7 +33,7 @@ var en = {
   tileSwap: "Swap",
   tileSwapKill: "{used} of {total} · oomd at {limit}",
   tileSwapPlain: "{used} of {total}",
-  tileSwapRate: "↓{in}/s ↑{out}/s",
+  tileSwapRate: "↓{in}/s  ↑{out}/s",
   tileZram: "zram",
   tileZramDetail: "{orig} → {used}",
   tileCache: "Cache",
@@ -62,12 +63,12 @@ var en = {
   ownerOther: "another user",
   ownerSystem: "system ({owners})",
 
-  modeFree: "Free",
+  modeFree: "Available",
   modeUsed: "Used",
   modePercent: "Percent",
   modeIcon: "Icon only",
 
-  tipBar: "RAM {used} / {total} ({pct}) · {free} free",
+  tipBar: "RAM {used} / {total} ({pct}) · {free} available",
   tipSwap: " · swap {used} / {total}",
   tipState: " · {state}",
 
@@ -83,6 +84,7 @@ var ru = {
   title: "Память",
   reading: "Читаю…",
   usedOf: "занято {used} из {total}",
+  availNow: "доступно {avail}",
   calm: "спокойно",
   tight: "тесно",
   danger: "опасно",
@@ -107,7 +109,7 @@ var ru = {
   tileSwap: "Swap",
   tileSwapKill: "{used} из {total} · oomd при {limit}",
   tileSwapPlain: "{used} из {total}",
-  tileSwapRate: "↓{in}/с ↑{out}/с",
+  tileSwapRate: "↓{in}/с  ↑{out}/с",
   tileZram: "zram",
   tileZramDetail: "{orig} → {used}",
   tileCache: "Кэш",
@@ -137,12 +139,12 @@ var ru = {
   ownerOther: "другой пользователь",
   ownerSystem: "система ({owners})",
 
-  modeFree: "Свободно",
+  modeFree: "Доступно",
   modeUsed: "Занято",
   modePercent: "Проценты",
   modeIcon: "Только иконка",
 
-  tipBar: "Память {used} / {total} ({pct}) · свободно {free}",
+  tipBar: "Память {used} / {total} ({pct}) · доступно {free}",
   tipSwap: " · swap {used} / {total}",
   tipState: " · {state}",
 

@@ -5,7 +5,11 @@ Processes are grouped by the basename of argv[0], the same rule breakdown.sh
 uses.
 Prints one JSON object, no human words:
 
-  {"apps": [{"name", "rss", "swap", "count", "ids"}]}   kB, largest RSS first
+  {"apps": [{"name", "rss", "swap", "count", "ids"}]}   kB, largest first
+
+"rss" is the memory a row holds: PSS (smaps_rollup) where the process can be
+read, so pages that Chrome's or Electron's processes share are counted once
+across them, not once per process; VmRSS otherwise (another user's process).
 
 "ids" names the row's processes as PID:START (START: the start time, field 22
 of /proc/PID/stat). A PID alone is reused by the kernel; the pair is not. Stop
@@ -15,8 +19,9 @@ a pair never carries the start time of another process than the one counted.
 
   apps.py [TOP]      TOP rows (default 10, at most 50)
 
-Reads /proc only; one run takes a few tens of milliseconds. Runs only while
-the popup is open.
+Reads /proc only; one run takes a few tens of milliseconds, more with many
+large processes (smaps_rollup walks each one's mappings). Runs only while the
+popup is open.
 """
 import json
 import os
@@ -64,6 +69,20 @@ def snapshot(fd):
     return cmdline, status, start
 
 
+def pss_kb(fd):
+    """PSS of the process behind `fd` (an open /proc/PID directory), in kB:
+    pages it shares with other processes split between them, so Chrome's or
+    Electron's processes together count their shared memory once. None when
+    smaps_rollup cannot be read (another user's process, an old kernel).
+    Raises OSError when the process is gone, as snapshot() does."""
+    try:
+        with open("smaps_rollup", "rb", opener=lambda path, flags: os.open(path, flags, dir_fd=fd)) as f:
+            rollup = f.read().decode("utf-8", "replace")
+    except (PermissionError, FileNotFoundError):
+        return None
+    return status_kb(rollup, "\nPss:") if "\nPss:" in rollup else None
+
+
 def open_process(pid, proc="/proc"):
     """The /proc/PID directory, opened; the caller closes it. OSError if gone."""
     return os.open(os.path.join(proc, str(pid)), os.O_RDONLY | os.O_DIRECTORY)
@@ -80,6 +99,8 @@ def collect(proc="/proc"):
             continue  # gone
         try:
             cmdline, status, start = snapshot(fd)
+            # smaps_rollup only for what will be counted: it walks every mapping.
+            pss = pss_kb(fd) if cmdline and status_kb(status, "VmRSS:") > 0 else None
         except OSError:
             continue  # gone, or not ours to read
         finally:
@@ -89,6 +110,8 @@ def collect(proc="/proc"):
         rss = status_kb(status, "VmRSS:")
         if rss <= 0:
             continue
+        if pss:
+            rss = pss
         name = app_name(cmdline)
         g = groups.setdefault(name, {"name": name, "rss": 0, "swap": 0, "count": 0, "ids": []})
         g["rss"] += rss

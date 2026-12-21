@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.2.0
+
+- The bar colour no longer blinks when a reading sits on a line: a level is left only once pressure
+  is 3 points, swap 3% or free memory 2% back from the line that raised it (`Model.verdict` takes the
+  last verdict). Going up is never held back.
+- App sizes are PSS (`/proc/PID/smaps_rollup`) where the process can be read, in the list and inside
+  an opened app: memory that Chrome's or Electron's processes share is counted once, not once per
+  process. Another user's process keeps VmRSS. Read only while the popup is open.
+- The header puts "used … of …" beside the percentage and always shows **available**, the number
+  the bar shows by default. The bar mode is called "Available" (setting value stays `free`), so it
+  is no longer confused with "free" in the legend, which is MemFree.
+- The popup is wider (410 → 560), so the legend under the memory bar fits on one line.
+- Apps: icons a little larger, every one in the same rounded tile (`AppIcon.framed`); each row is
+  one line (the inner name, "growing" and swap follow the title, dimmer), so every row has one height
+  and nothing moves when "growing" comes and goes.
+- Swap traffic sits on the SWAP caption's line, right-aligned, in figures of one width: it no longer
+  jumps or makes the tile grow.
+- Nothing jumps any more: the bar slot is as wide as the widest label (so the popup, anchored to it,
+  stays put when the number or the label mode changes), and the four tiles keep two detail lines
+  (the cache tile changed height while freeing).
+- The popup's content fades out at the top and bottom edges while scrolled, instead of being cut.
+- kit 2.1.2: `Header.sayBeside`, `AppIcon.framed`, `Tile.aside`, `Tile.detailLines`, `ScrollFade`.
+
 ## 2.1.5
 
 - Each process is read through one open `/proc/PID` directory: its name, memory and start time in

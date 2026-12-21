@@ -6,6 +6,8 @@ import "Theme.js" as Theme
 // An app's icon at `size`, or, while there is none (no `source`, or it fails
 // to load), a rounded tile with the first letter of `name` in a theme colour
 // that stays the same for that name.
+// `framed`: a real icon also sits in a rounded tile of the same size and
+// corners as the letter tile, so every row's icon has one shape.
 Item {
   id: appIcon
 
@@ -13,6 +15,8 @@ Item {
   property url source: ""
   property string name: ""
   property real size: Style.space(22)
+  property bool framed: false
+  readonly property real corner: Math.round(appIcon.size * 0.28)
 
   // The first letter or digit in any script: a letter has two cases, or is
   // above ASCII (CJK has no case); punctuation and spaces are skipped.
@@ -29,9 +33,20 @@ Item {
   implicitWidth: size
   implicitHeight: size
 
+  Rectangle {
+    anchors.fill: parent
+    visible: appIcon.framed && image.visible
+    radius: appIcon.corner
+    color: Util.alpha(appIcon.look.ink, 0.06)
+    border.width: 1
+    border.color: Util.alpha(appIcon.look.ink, 0.10)
+  }
+
   Image {
     id: image
-    anchors.fill: parent
+    anchors.centerIn: parent
+    width: appIcon.framed ? Math.round(appIcon.size * 0.72) : appIcon.size
+    height: width
     source: appIcon.source
     sourceSize: Qt.size(appIcon.size * 2, appIcon.size * 2)
     asynchronous: true
@@ -42,7 +57,7 @@ Item {
   Rectangle {
     anchors.fill: parent
     visible: !image.visible
-    radius: Math.round(appIcon.size * 0.28)
+    radius: appIcon.corner
     color: appIcon.tint
 
     Text {
