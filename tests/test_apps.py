@@ -9,8 +9,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import apps  # noqa: E402
 
 
-def row(name, kb, pid=1, ticks=0, tab=False, mine=True):
-    return {"name": name, "kb": kb, "id": "%d:9" % pid, "ticks": ticks, "tab": tab, "mine": mine}
+def row(name, kb, pid=1, ticks=0, tab=False, mine=True, tty=False):
+    return {"name": name, "kb": kb, "id": "%d:9" % pid, "ticks": ticks, "tab": tab, "mine": mine, "tty": tty}
 
 
 def proc(root, pid, cmdline, rss, swap=0):
@@ -159,6 +159,8 @@ class Apps(unittest.TestCase):
         idle, tabs = apps.sleepers(q, procs, 3900, 3900)
         self.assertEqual([(a["name"], a["kb"], a["ids"]) for a in idle], [("ide", 3 * gb, ["1:9"])])
         self.assertEqual([(t["name"], t["count"], t["ids"]) for t in tabs], [("chrome", 2, ["3:9", "4:9"])])
+        # Runs in a terminal: a session that waits, not advice.
+        self.assertEqual(apps.sleepers(q, [dict(procs[0], tty=True)], 3900, 3900)[0], [])
         # Used again since that look: no longer advice.
         self.assertEqual(apps.sleepers(q, [dict(procs[0], ticks=5 * apps.TICKS)], 4000, 3900)[0], [])
         self.assertEqual(apps.sleepers(look(q, None, 4200)[0], procs, 4200, 4200), ([], []), "after a sleep it counts anew")

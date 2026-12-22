@@ -343,8 +343,10 @@ function parseWatch(raw) {
 
 // ---------- advice: what can be closed without missing it ----------
 
-// Quiet by nature: closing one of these ends the desktop, not an app.
-var DESKTOP = ["quickshell", "qs", "omarchy-shell", "hyprland", "xwayland", "waybar", "mako", "walker"]
+// Quiet by nature. Closing the first ends the desktop; closing a terminal or an
+// agent's sessions ends the work inside, which may be waiting for its user.
+var DESKTOP = ["quickshell", "qs", "omarchy-shell", "hyprland", "xwayland", "waybar", "mako", "walker",
+               "alacritty", "kitty", "foot", "footclient", "ghostty", "wezterm-gui", "tmux", "claude", "codex", "gemini"]
 
 // At most three things, the heaviest first: { key, kind: "app" | "tabs", name, title, kb, count, quiet, ids }.
 // An app only when it has a desktop entry: what runs behind the scenes (a database, a server)

@@ -250,7 +250,7 @@ test("advice: the heaviest first, only real apps, nothing the user turned off", 
   const w = M.parseWatch(JSON.stringify({ since: 1, jumps: [], idle: [
     { name: "phpstorm", kb: 3565158, quiet: 1000, ids: ["1:1"] }, { name: "mysqld", kb: 9000000, quiet: 1000, ids: ["2:1"] },
     { name: "quickshell", kb: 900000, quiet: 1000, ids: ["3:1"] }, { name: "telegram", kb: 700000, quiet: 1000, ids: ["4:1"] },
-    { name: "broken", kb: 700000, quiet: 1000 }],
+    { name: "claude", kb: 900000, quiet: 1000, ids: ["7:1"] }, { name: "broken", kb: 700000, quiet: 1000 }],
     tabs: [{ name: "chrome", kb: 4000000, count: 12, quiet: 1000, ids: ["5:1", "6:1"] }] }))
   const entry = (n) => (n === "mysqld" ? null : { name: n.toUpperCase() })
   const list = M.advice(w, ["telegram"], entry)

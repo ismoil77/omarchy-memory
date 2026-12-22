@@ -42,7 +42,7 @@ percent → icon only), middle click opens btop.
   memory: an app (400 MB or more) or a Chromium browser's quiet tabs (300 MB or more together), with
   one button each and a confirmation. Tabs are unloaded, not closed: they stay in the tab strip and
   F5 loads them again, but text typed into them is lost. **Don't suggest** hides that app for good
-  (setting `ignored`). The widget never closes anything by itself
+  (setting `ignored`). Terminals, agent sessions and programs running in a terminal are never suggested. The widget never closes anything by itself
 - **jumps in 12 hours**: apps that grew by 700 MB or more within about 15 minutes and at least doubled,
   with the time and "from → to". A jump is a reason to look, not proof of anything bad: opening a big
   project does it too. This is not an antivirus

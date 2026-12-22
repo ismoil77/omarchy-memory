@@ -150,7 +150,7 @@ BROWSERS = ("chrome", "chromium", "brave", "vivaldi-bin", "vivaldi", "msedge", "
 
 
 def scan(proc="/proc"):
-    """[{"name", "kb", "id": PID:START, "ticks": CPU time, "tab", "mine"}] for
+    """[{"name", "kb", "id": PID:START, "ticks": CPU time, "tab", "mine", "tty"}] for
     every process with memory of its own, in RAM or in swap. From status, stat
     and cmdline only: no walk over the mappings, so a look is cheap."""
     out = []
@@ -177,6 +177,7 @@ def scan(proc="/proc"):
         args = cmdline.replace(b"\0", b" ").split(b" ")
         out.append({"name": name, "kb": kb, "id": "%s:%d" % (pid, start), "ticks": ticks,
                     "mine": status_kb(status, "\nUid:") == me,
+                    "tty": fields[4] != b"0",       # started from a terminal and still tied to it
                     # The same rule as breakdown.sh: extensions and the browser's own pages are not tabs.
                     "tab": name in BROWSERS and b"--type=renderer" in args
                            and b"--extension-process" not in args and b"--top-chrome-webui" not in args})
@@ -215,7 +216,8 @@ def quiet_look(old, procs, now, before):
 
 
 def sleepers(q, procs, now, at):
-    """What has been quiet for an hour and still is: (apps, tabs). `at`: when `q` was taken."""
+    """What has been quiet for an hour and still is: (apps, tabs). `at`: when `q` was taken.
+    A program that runs in a terminal is a session waiting for its user, not an app left open."""
     each, apps = worked(procs, q["ticks"])
     limit = QUIET_CPU * TICKS * max(30, now - at)
     by_name = {}
@@ -225,7 +227,7 @@ def sleepers(q, procs, now, at):
     for name, group in by_name.items():
         since = q["apps"].get(name, now)
         kb = sum(p["kb"] for p in group)
-        if all(p["mine"] for p in group) and now - since >= QUIET_FOR and apps[name] <= limit and kb >= IDLE_APP_KB:
+        if all(p["mine"] and not p["tty"] for p in group) and now - since >= QUIET_FOR and apps[name] <= limit and kb >= IDLE_APP_KB:
             idle.append({"name": name, "kb": kb, "quiet": since, "ids": [p["id"] for p in group]})
             continue
         still = [p for p in group if p["tab"] and now - q["tabs"].get(p["id"], now) >= QUIET_FOR and each[p["id"]] <= limit]
