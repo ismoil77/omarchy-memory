@@ -14,6 +14,13 @@ Item {
   property color color: "black"
   property string fontFamily: Style.font.family
   property real pixelSize: 16
+  // Above 0: the size of the drawing's longer side, whatever the glyph. Icon fonts
+  // draw some glyphs smaller than others at one font size; this evens them out.
+  property real fit: 0
+  readonly property int fontPixels: {
+    var longer = Math.max(probe.tightBoundingRect.width, probe.tightBoundingRect.height)
+    return Math.max(1, Math.round(fit > 0 && longer > 0 ? fit * probe.font.pixelSize / longer : pixelSize))
+  }
 
   readonly property alias drawn: label
   readonly property int scaleUp: 100
@@ -24,9 +31,16 @@ Item {
   implicitHeight: Math.ceil(ink.height)
 
   TextMetrics {
+    id: probe
+    font.family: glyph.fontFamily
+    font.pixelSize: 1000
+    text: glyph.text
+  }
+
+  TextMetrics {
     id: metrics
     font.family: glyph.fontFamily
-    font.pixelSize: Math.max(1, Math.round(glyph.pixelSize)) * glyph.scaleUp
+    font.pixelSize: glyph.fontPixels * glyph.scaleUp
     text: glyph.text
   }
 
@@ -36,7 +50,7 @@ Item {
     text: glyph.text
     color: glyph.color
     font.family: glyph.fontFamily
-    font.pixelSize: Math.max(1, Math.round(glyph.pixelSize))
+    font.pixelSize: glyph.fontPixels
     // The ink's centre on the item's centre, on whole pixels.
     x: Math.round(glyph.width / 2 - (glyph.ink.x + glyph.ink.width / 2))
     y: Math.round(glyph.height / 2 - (baselineOffset + glyph.ink.y + glyph.ink.height / 2))

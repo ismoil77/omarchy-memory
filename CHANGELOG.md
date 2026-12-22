@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.1
+
+- The header is straight: the name, the switch and the status share one middle, and every number in the switch has the same room around it.
+- Kit 2.9.0: the square and the icon in the header are the same size in all my widgets.
+
 ## 2.4.0
 
 - "You can close": what has been quiet for an hour and still holds memory, an app, a browser's quiet tabs or a development server left behind (its starter is gone, nobody is connected to its port), with one button and a confirmation. Tabs are unloaded, not closed. "Don't suggest" hides an app for good. Nothing is ever closed by itself. Terminals, agent sessions and what runs in a terminal are never suggested.

@@ -3,9 +3,10 @@ import qs.Commons
 import "Contrast.js" as Contrast
 
 // A small switch of a few choices side by side, one picked, e.g. what the bar
-// shows: "8.9G | 22.1G | 71%". Every segment is as wide as `sample` (or its
-// widest label), so a label that ticks moves nothing; the picked one changes
-// colour only. `options`: [{ key, text }]; `picked(key)` when one is chosen.
+// shows: "8.9G | 22.1G | 71%". Every segment is as wide as its own `sample` (or
+// the switch's, or its label if that is wider) with the same room on both sides,
+// so the gaps are even and a label that ticks moves nothing; the picked one changes
+// colour only. `options`: [{ key, text, sample }]; `picked(key)` when one is chosen.
 Rectangle {
   id: seg
 
@@ -15,13 +16,11 @@ Rectangle {
   property string sample: ""
   signal picked(string key)
 
-  readonly property real cell: {
-    var w = fm.advanceWidth(sample !== "" ? sample : "0")
-    for (var i = 0; i < options.length; i++) w = Math.max(w, fm.advanceWidth(String(options[i].text)))
-    return Math.ceil(w) + Style.space(14)
+  function cellOf(option) {
+    return Math.ceil(Math.max(fm.advanceWidth(String(option.sample || sample || "0")), fm.advanceWidth(String(option.text)))) + Style.space(16)
   }
 
-  implicitWidth: options.length * cell + Style.space(4)
+  implicitWidth: options.reduce(function(sum, o) { return sum + cellOf(o) }, 0) + Style.space(4)
   implicitHeight: Math.ceil(fm.height) + Style.space(8)
   radius: height / 2
   color: "transparent"
@@ -29,6 +28,7 @@ Rectangle {
   border.color: Util.alpha(look.ink, 0.25)
 
   FontMetrics { id: fm; font.family: seg.look.fontFamily; font.pixelSize: seg.look.small; font.bold: true }
+  TextMetrics { id: digit; font: fm.font; text: "0" }
 
   Row {
     anchors.centerIn: parent
@@ -39,7 +39,7 @@ Rectangle {
       delegate: Rectangle {
         required property var modelData
         readonly property bool on: modelData.key === seg.current
-        width: seg.cell
+        width: seg.cellOf(modelData)
         height: seg.height - Style.space(4)
         radius: height / 2
         color: on ? seg.look.accentFill : area.containsMouse ? seg.look.surfaceHover : "transparent"
@@ -47,7 +47,9 @@ Rectangle {
         Behavior on color { ColorAnimation { duration: 120 } }
 
         Text {
-          anchors.centerIn: parent
+          anchors.horizontalCenter: parent.horizontalCenter
+          // The digits' own middle on the pill's, not the line's: a line has more room above.
+          y: Math.round((parent.height + digit.tightBoundingRect.height) / 2 - baselineOffset)
           textFormat: Text.PlainText
           text: String(parent.modelData.text)
           color: parent.on ? (Contrast.ensure("#ffffff", String(seg.look.accentFill), 4.5) === "#ffffff" ? "#ffffff" : "#000000") : seg.look.dim
