@@ -3,6 +3,9 @@
 
   kill_group.py NAME SIGNAL PID:START...     (SIGNAL: TERM or KILL)
 
+NAME may hold several names with "/" between them (a server and its helpers):
+a program's own name never has one.
+
 A process is named by PID:START, START being its start time (field 22 of
 /proc/PID/stat), as apps.py and breakdown.sh print it. The popup passes the
 pairs of the row as it was when the user pressed the first button, and for
@@ -60,7 +63,7 @@ def signal_group(name, sig, ids, proc="/proc"):
             cmdline, status, started = snapshot(fd)
             # Not the listed process: the number went to another one, or it is
             # a zombie or a kernel thread (no row shows those).
-            if started != start or not cmdline or status_kb(status, "VmRSS:") <= 0 or app_name(cmdline) != name:
+            if started != start or not cmdline or status_kb(status, "VmRSS:") <= 0 or app_name(cmdline) not in name.split("/"):
                 continue
             signal.pidfd_send_signal(fd, sig)
             done.append("%d:%d" % (pid, start))

@@ -24,7 +24,9 @@ a pair never carries the start time of another process than the one counted.
                          the sudden growths of the last 12 hours, newest first,
                          and what sits quiet: "idle": [{"name", "kb", "quiet", "ids"}]
                          (apps), "tabs": [{"name", "kb", "count", "quiet", "ids"}]
-                         (browser tabs); "quiet" is since when, in unix seconds
+                         (browser tabs), "servers": the same with "run" (names of
+                         its processes, "/" between) and "port"; "quiet" is since
+                         when, in unix seconds; "swap": how much of "kb" is there
 
 Reads /proc only; one run takes a few tens of milliseconds, more with many
 large processes (smaps_rollup walks each one's mappings). Runs while the popup
@@ -150,7 +152,8 @@ BROWSERS = ("chrome", "chromium", "brave", "vivaldi-bin", "vivaldi", "msedge", "
 
 
 def scan(proc="/proc"):
-    """[{"name", "kb", "id": PID:START, "ticks": CPU time, "tab", "mine", "tty"}] for
+    """[{"name", "kb", "id": PID:START, "ticks": CPU time, "tab", "mine", "tty",
+    "swap", "pid", "ppid", "gradle"}] for
     every process with memory of its own, in RAM or in swap. From status, stat
     and cmdline only: no walk over the mappings, so a look is cheap."""
     out = []
@@ -161,7 +164,8 @@ def scan(proc="/proc"):
         try:
             with open(os.path.join(proc, pid, "status")) as f:
                 status = f.read()
-            kb = status_kb(status, "RssAnon:") + status_kb(status, "VmSwap:")
+            swap = status_kb(status, "VmSwap:")
+            kb = status_kb(status, "RssAnon:") + swap
             if kb <= 0:
                 continue
             with open(os.path.join(proc, pid, "cmdline"), "rb") as f:
@@ -176,6 +180,7 @@ def scan(proc="/proc"):
             continue
         args = cmdline.replace(b"\0", b" ").split(b" ")
         out.append({"name": name, "kb": kb, "id": "%s:%d" % (pid, start), "ticks": ticks,
+                    "swap": swap, "pid": int(pid), "ppid": int(fields[1]), "gradle": b"GradleDaemon" in cmdline,
                     "mine": status_kb(status, "\nUid:") == me,
                     "tty": fields[4] != b"0",       # started from a terminal and still tied to it
                     # The same rule as breakdown.sh: extensions and the browser's own pages are not tabs.
@@ -200,6 +205,119 @@ def worked(procs, ticks):
     for p in procs:
         apps[p["name"]] = apps.get(p["name"], 0) + each[p["id"]]
     return each, apps
+
+
+# ---------- servers left behind ----------
+# A development server whose starter (a terminal, an editor, an agent) is gone
+# keeps running and holds its memory. It is one when all of this is true: its
+# parent is systemd, it is no systemd service and in no terminal, it listens on
+# a port, and nobody outside it is connected to that port.
+RUNTIMES = ("node", "bun", "deno", "php", "ruby", "next-server", "vite", "uvicorn", "gunicorn", "flask", "puma")
+STARTERS = ("sh", "bash", "zsh", "dash", "fish", "npm", "npx", "pnpm", "yarn", "bunx", "make", "uv")
+
+
+def runtime(p):
+    return p["name"] in RUNTIMES or p["name"].startswith("python") or p["gradle"]
+
+
+def sockets(proc):
+    """[(local port, remote port, "listen" | "up", inode)] of every TCP socket."""
+    out = []
+    for table in ("tcp", "tcp6"):
+        try:
+            with open(os.path.join(proc, "net", table)) as f:
+                lines = f.read().splitlines()[1:]
+        except OSError:
+            continue
+        for line in lines:
+            c = line.split()
+            state = {"0A": "listen", "01": "up"}.get(c[3])
+            if state:
+                out.append((int(c[1].rsplit(":", 1)[1], 16), int(c[2].rsplit(":", 1)[1], 16), state, c[9]))
+    return out
+
+
+def inodes(proc, pid):
+    """The sockets a process holds, by inode."""
+    out = set()
+    try:
+        for fd in os.listdir(os.path.join(proc, str(pid), "fd")):
+            try:
+                to = os.readlink(os.path.join(proc, str(pid), "fd", fd))
+            except OSError:
+                continue
+            if to.startswith("socket:["):
+                out.add(to[8:-1])
+    except OSError:
+        pass
+    return out
+
+
+def is_service(proc, pid):
+    try:
+        with open(os.path.join(proc, str(pid), "cgroup")) as f:
+            return f.read().strip().endswith(".service")
+    except OSError:
+        return True
+
+
+def servers(procs, proc="/proc"):
+    """[{"name": project, "port", "used", "procs": [...]}], the root process first."""
+    by_pid = {p["pid"]: p for p in procs}
+    below = {}
+    for p in procs:
+        below.setdefault(p["ppid"], []).append(p)
+    out, net = [], None
+    for root in procs:
+        parent = by_pid.get(root["ppid"])
+        if not (root["ppid"] == 1 or parent and parent["name"] == "systemd"):
+            continue
+        if not (runtime(root) or root["name"] in STARTERS):
+            continue
+        tree = [root]
+        for p in tree:              # grows while it is walked: children of children
+            tree += below.get(p["pid"], [])
+        if sum(p["kb"] for p in tree) < IDLE_APP_KB or not all(p["mine"] and not p["tty"] for p in tree) \
+                or any(p["name"].startswith("claude") for p in tree) or is_service(proc, root["pid"]):
+            continue
+        net = sockets(proc) if net is None else net
+        held = {p["pid"]: inodes(proc, p["pid"]) for p in tree}
+        own = set().union(*held.values())
+        ports = {s[0] for s in net if s[2] == "listen" and s[3] in own}
+        host = next((p for p in tree if runtime(p) and any(s[0] == min(ports) and s[2] == "listen" and s[3] in held[p["pid"]] for s in net)), None) if ports else None
+        if not host:
+            continue
+        # Its own parts talk to each other over its ports: that is not a visitor.
+        inner = {s[0] for s in net if s[2] == "up" and s[1] in ports and s[3] in own}
+        used = any(s[2] == "up" and s[0] in ports and s[1] not in inner for s in net)
+        try:
+            folder = os.readlink(os.path.join(proc, str(host["pid"]), "cwd"))
+        except OSError:
+            folder = "/"
+        project = "" if folder == os.path.expanduser("~") else os.path.basename(folder)
+        out.append({"name": "Gradle" if host["gradle"] else (project or host["name"]).replace(",", " "),
+                    "port": 0 if host["gradle"] else min(ports), "used": used, "procs": tree})
+    return out
+
+
+def quiet_servers(old, found, each, now, before):
+    """{root PID:START: quiet since}, as quiet_look does for apps. A visitor is work too."""
+    limit = QUIET_CPU * TICKS * (now - before) if before is not None else 0
+    return {s["procs"][0]["id"]: old.get(s["procs"][0]["id"], before)
+            if before is not None and not s["used"] and sum(each[p["id"]] for p in s["procs"]) <= limit else now
+            for s in found}
+
+
+def left_behind(q, found, each, now, at):
+    """The servers that have been quiet for an hour and still are."""
+    out = []
+    for s in found:
+        since = q.get("servers", {}).get(s["procs"][0]["id"], now)
+        if s["used"] or now - since < QUIET_FOR or sum(each[p["id"]] for p in s["procs"]) > QUIET_CPU * TICKS * max(30, now - at):
+            continue
+        out.append({"name": s["name"], "port": s["port"], "run": "/".join(sorted({p["name"] for p in s["procs"]})), "quiet": since,
+                    "kb": sum(p["kb"] for p in s["procs"]), "swap": sum(p["swap"] for p in s["procs"]), "ids": [p["id"] for p in s["procs"]]})
+    return sorted(out, key=lambda r: r["kb"], reverse=True)[:10]
 
 
 def quiet_look(old, procs, now, before):
@@ -228,12 +346,12 @@ def sleepers(q, procs, now, at):
         since = q["apps"].get(name, now)
         kb = sum(p["kb"] for p in group)
         if all(p["mine"] and not p["tty"] for p in group) and now - since >= QUIET_FOR and apps[name] <= limit and kb >= IDLE_APP_KB:
-            idle.append({"name": name, "kb": kb, "quiet": since, "ids": [p["id"] for p in group]})
+            idle.append({"name": name, "kb": kb, "swap": sum(p["swap"] for p in group), "quiet": since, "ids": [p["id"] for p in group]})
             continue
         still = [p for p in group if p["tab"] and now - q["tabs"].get(p["id"], now) >= QUIET_FOR and each[p["id"]] <= limit]
         kb = sum(p["kb"] for p in still)
         if kb >= IDLE_TABS_KB:
-            tabs.append({"name": name, "kb": kb, "count": len(still), "quiet": max(q["tabs"][p["id"]] for p in still),
+            tabs.append({"name": name, "kb": kb, "swap": sum(p["swap"] for p in still), "count": len(still), "quiet": max(q["tabs"][p["id"]] for p in still),
                          "ids": [p["id"] for p in still]})
     biggest = lambda rows: sorted(rows, key=lambda r: r["kb"], reverse=True)[:10]
     return biggest(idle), biggest(tabs)
@@ -282,7 +400,7 @@ def watch(now=None, proc="/proc"):
     now = time.time() if now is None else now
     d = watch_dir()
     if not d:
-        return {"since": 0, "jumps": [], "idle": [], "tabs": []}
+        return {"since": 0, "jumps": [], "idle": [], "tabs": [], "servers": []}
     # Every bar asks: the lock lets one look, the others read what it saw.
     lock = os.open(os.path.join(d, "lock"), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
@@ -297,9 +415,13 @@ def watch(now=None, proc="/proc"):
         except (OSError, ValueError, LookupError, TypeError):
             state, q = {}, {}
         procs = scan(proc)
+        found = servers(procs, proc)
         at = state["looks"][-1][0] if state else None
         if not state or not q or not 0 <= now - state["looks"][-1][0] < WATCH_EVERY:
-            q = quiet_look(q, procs, now, at if q and 0 < now - at <= WATCH_GAP else None)
+            before = at if q and 0 < now - at <= WATCH_GAP else None
+            waiting = quiet_servers(q.get("servers", {}), found, worked(procs, q.get("ticks", {}))[0], now, before)
+            q = quiet_look(q, procs, now, before)
+            q["servers"] = waiting
             state = look(state, own_kb(procs), now)
             state["quiet"] = q
             at = now
@@ -312,7 +434,7 @@ def watch(now=None, proc="/proc"):
     newest = sorted(state["jumps"], key=lambda j: j["at"], reverse=True)[:MAX_JUMPS]
     idle, tabs = sleepers(q, procs, now, at)
     return {"since": state["since"], "jumps": [{k: j[k] for k in ("name", "from", "to", "at")} for j in newest],
-            "idle": idle, "tabs": tabs}
+            "idle": idle, "tabs": tabs, "servers": left_behind(q, found, worked(procs, q["ticks"])[0], now, at)}
 
 
 def main(argv):

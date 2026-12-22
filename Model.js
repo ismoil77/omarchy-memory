@@ -338,7 +338,7 @@ function parseWatch(raw) {
     return (Array.isArray(list) ? list : []).filter(function(r) { return r && typeof r.name === "string" && Number(r.kb) > 0 && ids((r.ids || []).join(" ")).length > 0 })
   }
   return { since: Number(d.since) || 0, jumps: d.jumps.filter(function(j) { return j && typeof j.name === "string" && Number(j.to) > 0 }),
-           idle: rows(d.idle), tabs: rows(d.tabs) }
+           idle: rows(d.idle), tabs: rows(d.tabs), servers: rows(d.servers).filter(function(r) { return typeof r.run === "string" && r.run !== "" }) }
 }
 
 // ---------- advice: what can be closed without missing it ----------
@@ -346,22 +346,23 @@ function parseWatch(raw) {
 // Quiet by nature. Closing the first ends the desktop; closing a terminal or an
 // agent's sessions ends the work inside, which may be waiting for its user.
 var DESKTOP = ["quickshell", "qs", "omarchy-shell", "hyprland", "xwayland", "waybar", "mako", "walker",
-               "alacritty", "kitty", "foot", "footclient", "ghostty", "wezterm-gui", "tmux", "claude", "codex", "gemini"]
+               "alacritty", "kitty", "foot", "footclient", "ghostty", "wezterm-gui", "tmux", "claude", "claude-desktop", "codex", "gemini"]
 
-// At most three things, the heaviest first: { key, kind: "app" | "tabs", name, title, kb, count, quiet, ids }.
+// At most three things, the heaviest first: { key, kind: "app" | "tabs" | "server", name, run, title, kb, count, quiet, ids }.
 // An app only when it has a desktop entry: what runs behind the scenes (a database, a server)
 // is quiet because it waits. `ignored`: names the user said not to suggest again.
 function advice(watched, ignored, entryOf) {
   if (!watched) return []
   var out = []
   var add = function(kind, r) {
-    var entry = entryOf(r.name)
-    if (ignored.indexOf(r.name) >= 0 || DESKTOP.indexOf(r.name.toLowerCase()) >= 0 || (kind === "app" && !entry)) return
-    out.push({ key: kind + ":" + r.name, kind: kind, name: r.name, title: entry && entry.name ? entry.name : r.name,
-               kb: Number(r.kb), count: Number(r.count) || r.ids.length, quiet: Number(r.quiet), ids: r.ids })
+    var server = kind === "server", entry = server ? null : entryOf(r.name)
+    if (ignored.indexOf(r.name) >= 0 || (kind === "app" && !entry) || (!server && DESKTOP.indexOf(r.name.toLowerCase()) >= 0)) return
+    out.push({ key: kind + ":" + r.name + (server ? ":" + r.ids[0] : ""), kind: kind, name: r.name, run: server ? r.run : r.name, port: Number(r.port) || 0, title: entry && entry.name ? entry.name : r.name,
+               kb: Number(r.kb), swap: Number(r.swap) || 0, count: Number(r.count) || r.ids.length, quiet: Number(r.quiet), ids: r.ids })
   }
   watched.idle.forEach(function(r) { add("app", r) })
   watched.tabs.forEach(function(r) { add("tabs", r) })
+  watched.servers.forEach(function(r) { add("server", r) })
   return out.sort(function(a, b) { return b.kb - a.kb }).slice(0, 3)
 }
 
@@ -372,11 +373,15 @@ function names(text) {
   return String(text || "").split(",").map(function(t) { return t.trim() }).filter(function(t) { return t !== "" })
 }
 
-function adviceTitle(cfg, a) { return a.kind === "tabs" ? tr(cfg, "adviceTabs", { app: a.title }) : a.title }
+function adviceTitle(cfg, a) {
+  if (a.kind === "tabs") return tr(cfg, "adviceTabs", { app: a.title })
+  return a.kind === "server" && a.port > 0 ? tr(cfg, "adviceServer", { name: a.title, port: a.port }) : a.title
+}
 
-// "quiet for 3 h · holds 3.4 GB". Whole hours, rounded down: never more than it was.
+// "quiet for 3 h · holds 3.4 GB"; mostly in swap: "quiet for 3 h · 1.8 GB in swap". Whole hours, rounded down: never more than it was.
 function adviceText(cfg, a, now) {
-  var parts = [tr(cfg, "adviceQuiet", { n: Math.max(1, Math.floor((now - a.quiet) / 3600)) }), tr(cfg, "adviceHolds", { n: formatKb(cfg, a.kb) })]
+  var parts = [tr(cfg, "adviceQuiet", { n: Math.max(1, Math.floor((now - a.quiet) / 3600)) }), a.swap * 2 >= a.kb
+    ? tr(cfg, "adviceInSwap", { n: formatKb(cfg, a.swap) }) : tr(cfg, "adviceHolds", { n: formatKb(cfg, a.kb) })]
   return parts.join(" · ")
 }
 

@@ -299,7 +299,7 @@ Panel {
   function closeAdvised(a) {
     if (adviceProc.running || !advised || advised.key !== a.key || advised.phase !== "armed") return
     advised = { key: a.key, phase: "closing", ids: advised.ids }
-    adviceProc.command = ["python3", killScript, a.name, "TERM"].concat(advised.ids)
+    adviceProc.command = ["python3", killScript, a.run, "TERM"].concat(advised.ids)
     adviceProc.running = true
   }
 
@@ -676,7 +676,8 @@ Panel {
                   id: tip
                   required property var modelData
                   readonly property string phase: root.advised && root.advised.key === modelData.key ? root.advised.phase : ""
-                  readonly property var entry: root.entryFor(modelData.name)
+                  readonly property bool server: modelData.kind === "server"
+                  readonly property var entry: server ? null : root.entryFor(modelData.name)
                   width: adviceCard.width - adviceCard.padding * 2
                   // Two lines of text and the buttons: the same height in every phase.
                   implicitHeight: Math.max(tipIcon.height, tipText.implicitHeight, closeButton.implicitHeight) + Style.space(6)
@@ -686,7 +687,7 @@ Panel {
                     look: skin
                     size: Math.round(skin.small * 2.6)
                     name: tip.modelData.title
-                    source: Quickshell.iconPath(tip.entry && tip.entry.icon ? tip.entry.icon : tip.modelData.name, true)
+                    source: tip.server ? "" : Quickshell.iconPath(tip.entry && tip.entry.icon ? tip.entry.icon : tip.modelData.name, true)
                     anchors.verticalCenter: parent.verticalCenter
                   }
 
@@ -711,7 +712,7 @@ Panel {
                     Text {
                       width: parent.width
                       textFormat: Text.PlainText
-                      text: tip.phase === "armed" ? root.tr(tip.modelData.kind === "tabs" ? "adviceSureTabs" : "adviceSureApp")
+                      text: tip.phase === "armed" ? root.tr(tip.modelData.kind === "tabs" ? "adviceSureTabs" : tip.server ? "adviceSureServer" : "adviceSureApp")
                           : tip.phase === "closing" ? root.tr("adviceClosing")
                           : tip.phase === "stuck" ? root.tr("adviceStuck")
                           : Model.adviceText(root.cfg, tip.modelData, Date.now() / 1000)

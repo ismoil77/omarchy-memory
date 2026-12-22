@@ -250,11 +250,21 @@ test("advice: the heaviest first, only real apps, nothing the user turned off", 
   const w = M.parseWatch(JSON.stringify({ since: 1, jumps: [], idle: [
     { name: "phpstorm", kb: 3565158, quiet: 1000, ids: ["1:1"] }, { name: "mysqld", kb: 9000000, quiet: 1000, ids: ["2:1"] },
     { name: "quickshell", kb: 900000, quiet: 1000, ids: ["3:1"] }, { name: "telegram", kb: 700000, quiet: 1000, ids: ["4:1"] },
-    { name: "claude", kb: 900000, quiet: 1000, ids: ["7:1"] }, { name: "broken", kb: 700000, quiet: 1000 }],
+    { name: "claude", kb: 900000, quiet: 1000, ids: ["7:1"] }, { name: "claude-desktop", kb: 900000, quiet: 1000, ids: ["7:2"] }, { name: "broken", kb: 700000, quiet: 1000 }],
     tabs: [{ name: "chrome", kb: 4000000, count: 12, quiet: 1000, ids: ["5:1", "6:1"] }] }))
   const entry = (n) => (n === "mysqld" ? null : { name: n.toUpperCase() })
   const list = M.advice(w, ["telegram"], entry)
   assert.deepEqual([...list].map((a) => a.key), ["tabs:chrome", "app:phpstorm"])
+  // A server: named by its project and port, whatever the desktop entries say; mostly in swap, and it says so.
+  const s = M.parseWatch(JSON.stringify({ jumps: [], servers: [
+    { name: "shop", run: "node/npm", port: 3013, kb: 1850000, swap: 1800000, quiet: 1000, ids: ["8:1", "9:1"] },
+    { name: "Gradle", run: "java", port: 0, kb: 900000, swap: 0, quiet: 1000, ids: ["10:1"] }, { name: "old", kb: 900000, ids: ["11:1"] }] }))
+  const servers = M.advice(s, [], () => null)
+  assert.deepEqual([...servers].map((a) => [a.key, a.run, M.adviceTitle(ru, a), M.adviceText(ru, a, 1000 + 3600)]), [
+    ["server:shop:8:1", "node/npm", "Сервер shop, порт 3013", "молчит 1 ч · 1,7 ГБ в swap"],
+    ["server:Gradle:10:1", "java", "Gradle", "молчит 1 ч · держит 879 МБ"]])
+  assert.equal(M.advice(s, ["shop"], () => null).length, 1)
+  assert.equal(list[1].run, "phpstorm")
   assert.equal(M.adviceText(ru, list[0], 1000 + 3 * 3600 + 60), "молчит 3 ч · держит 3,8 ГБ")
   // One unit when both have the same; "МБ из ГБ" keeps both.
   assert.deepEqual({ ...M.ofKb(ru, 5.8 * 1048576, 15.3 * 1048576) }, { used: "5,8", total: "15,3 ГБ" })
