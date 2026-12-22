@@ -38,6 +38,9 @@ percent → icon only), middle click opens btop.
   - **stop** an app or one line inside it: hover, **Stop**, confirm. If it is still running ~3 s
     later the row offers **Force** (SIGKILL). The kernel decides what may be stopped:
     `Not allowed · system (root)`.
+- **jumps in 12 hours**: apps that grew by 700 MB or more within about 15 minutes and at least doubled,
+  with the time and "from → to". A jump is a reason to look, not proof of anything bad: opening a big
+  project does it too. This is not an antivirus
 - one warning notification when memory nears oomd's line (two readings in a row; at most every
   10 minutes, whatever the number of monitors); it names the apps that hold the most
 
@@ -46,7 +49,7 @@ Keys: `Esc` close · `Enter`/`b` btop · `m` bar label · `r` refresh · `+`/`-`
 ## Light on the system
 
 While the popup is closed the widget starts **no process**: it re-reads `/proc/meminfo` and the
-pressure file in place every 3 seconds (`apps.py` runs once more only for the names in a warning), and the popup itself is not built until it first opens. `oomctl` runs once at start. While the popup is open,
+pressure file in place every 3 seconds (`apps.py` runs for the names in a warning, and for one short look every 5 minutes unless `watch` is off; what it saw is kept in `$XDG_RUNTIME_DIR/ismoil-memory/`, owner-only, gone at logout), and the popup itself is not built until it first opens. `oomctl` runs once at start. While the popup is open,
 `apps.py` reads `/proc` every 3 seconds (a few tens of milliseconds), and an opened app is looked
 into every 9 seconds.
 
@@ -67,6 +70,7 @@ On the widget entry in `~/.config/omarchy/shell.json`, or in the shell's bar set
 |---|---|---|
 | `display` | `free` | bar label: `free` (available), `used`, `percent`, `icon` |
 | `notify` | `true` | warn when memory nears oomd's line |
+| `watch` | `true` | look at the apps every 5 minutes and list sudden growths |
 | `language` | `auto` | `en`, `ru`, or the system locale |
 | `textSize` | `Normal` | `Normal`, `Large`, `Extra large` |
 | `animations` | `true` | |

@@ -234,3 +234,14 @@ test("the warning names the heaviest apps, by swap when swap is the reason", () 
   assert.equal(M.sortedBySwap('{"by":"rss","apps":[]}'), false)
   assert.equal(M.sortedBySwap(""), false)
 })
+
+test("jumps: from and to, a new app, and since when it watches", () => {
+  const GB = 1024 * 1024
+  assert.equal(M.jumpText(ru, { from: 0.9 * GB, to: 2.4 * GB }), "922 МБ → 2,4 ГБ")
+  assert.equal(M.jumpText(en, { from: 0, to: 3.4 * GB }), "started, 3.4 GB")
+  assert.equal(M.parseWatch("x"), null)
+  assert.equal(M.parseWatch('{"since":5,"jumps":[{"name":"a","from":0,"to":9,"at":1},null]}').jumps.length, 1)
+  const now = 1_700_000_000
+  assert.match(M.watchHint(en, { since: now - 3600, jumps: [] }, now), /^watching since \d\d:\d\d$/)
+  assert.equal(M.watchHint(en, { since: now - 12 * 3600, jumps: [] }, now), "")
+})

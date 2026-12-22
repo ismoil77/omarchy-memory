@@ -108,6 +108,40 @@ class Apps(unittest.TestCase):
                 apps.main(argv)
             self.assertEqual(json.loads(out.getvalue()), {"by": by, "apps": []}, argv)
 
+    def test_a_jump_is_seen_once_and_slow_growth_or_a_first_look_is_not(self):
+        mb = 1024
+        s = apps.look({}, {"big": 5000 * mb}, 1000)
+        self.assertEqual(s["jumps"], [], "the first look has nothing to compare with")
+        s = apps.look(s, {"big": 5900 * mb, "new": 900 * mb, "app": 400 * mb}, 1300)
+        self.assertEqual([(j["name"], j["from"], j["to"]) for j in s["jumps"]], [("new", 0, 900 * mb)], "big did not double")
+        s = apps.look(s, {"new": 1500 * mb, "app": 1200 * mb}, 1600)
+        self.assertEqual([(j["name"], j["from"], j["to"]) for j in s["jumps"]],
+                         [("new", 0, 1500 * mb), ("app", 0, 1200 * mb)])
+        self.assertEqual(len(apps.look(s, {"new": 9000 * mb}, 1600 + 7200)["jumps"]), 2, "after a sleep: a first look again")
+        self.assertEqual(apps.look(s, {}, 1600 + 13 * 3600)["jumps"], [], "older than 12 hours")
+        t = {}
+        for i in range(12):
+            t = apps.look(t, {"slow": (1000 + i * 100) * mb}, i * 300)
+        self.assertEqual(t["jumps"], [])
+
+    def test_watch_looks_once_for_all_bars_and_keeps_it_private(self):
+        with tempfile.TemporaryDirectory() as run, mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": run}):
+            seen = []
+            def own(proc):
+                seen.append(1)
+                return {"x": 900 * 1024} if len(seen) > 1 else {}
+            with mock.patch.object(apps, "own_kb", own):
+                self.assertEqual(apps.watch(1000), {"since": 1000, "jumps": []})
+                apps.watch(1001)
+                self.assertEqual(len(seen), 1)
+                self.assertEqual(apps.watch(1300)["jumps"], [{"name": "x", "from": 0, "to": 900 * 1024, "at": 1300}])
+            d = os.path.join(run, "ismoil-memory")
+            self.assertEqual(os.stat(d).st_mode & 0o777, 0o700)
+            self.assertEqual(os.stat(os.path.join(d, "watch.json")).st_mode & 0o777, 0o600)
+            with open(os.path.join(d, "watch.json"), "w") as f:
+                f.write("{broken")
+            self.assertEqual(apps.watch(2000)["jumps"], [])
+
     def test_app_name(self):
         self.assertEqual(apps.app_name(b"/usr/bin/python3\0x.py"), "python3")
         self.assertEqual(apps.app_name(b"php-fpm: pool www"), "php-fpm")

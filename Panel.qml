@@ -14,7 +14,8 @@ import "kit/I18n.js" as I18n
 // one to see what is inside it, stop it in two clicks.
 //
 // Cost while closed: a few kernel files re-read every `interval` seconds, no
-// process is started (a warning runs apps.py once, for the names). While open: apps.py every 3 s, breakdown.sh for an
+// process stays (a warning runs apps.py once, for the names; "watch" is one
+// short look at the apps every 5 minutes, off with `watch: false`). While open: apps.py every 3 s, breakdown.sh for an
 // opened row every 9 s.
 //
 //   left click   - open/close the popup
@@ -266,6 +267,23 @@ Panel {
   Process {
     id: appsProc
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.applyApps(text) }
+  }
+
+  // Sudden growths of the last 12 hours: one short look every 5 minutes,
+  // shared by all bars. While the popup is open the list stays as it opened.
+  readonly property bool watchOn: setting("watch", true) !== false
+  property var watched: null
+  Process {
+    id: watchProc
+    command: ["python3", "-I", root.appsScript, "watch"]
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.watched = Model.parseWatch(text) || root.watched }
+  }
+  Timer {
+    interval: 300000
+    running: root.watchOn && !root.opened
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: watchProc.running = true
   }
 
   function refreshBreakdown() {
@@ -994,6 +1012,40 @@ Panel {
                       }
                     }
                   }
+                }
+              }
+            }
+
+            // ---------- Who grew suddenly ----------
+            Kit.Section {
+              id: jumpsCard
+              visible: root.watchOn && root.watched !== null
+              width: parent.width
+              look: skin
+              caption: root.tr("sectionJumps")
+              hint: Model.watchHint(root.cfg, root.watched, Date.now() / 1000)
+              TextMetrics { id: jumpMetrics; font.family: skin.fontFamily; font.pixelSize: skin.small; text: "000,0 " + root.tr("unitMB") + " → 000,0 " + root.tr("unitGB") }
+
+              Text {
+                visible: root.watched !== null && root.watched.jumps.length === 0
+                textFormat: Text.PlainText
+                text: root.tr("jumpsNone")
+                color: skin.dim
+                font.family: skin.fontFamily
+                font.pixelSize: skin.small
+              }
+
+              Repeater {
+                model: root.watched ? root.watched.jumps : []
+                delegate: Kit.StatRow {
+                  required property var modelData
+                  readonly property var entry: root.entryFor(modelData.name)
+                  width: jumpsCard.width - jumpsCard.padding * 2
+                  look: skin
+                  name: entry && entry.name ? entry.name : modelData.name
+                  note: Model.clock(modelData.at)
+                  cells: [Model.jumpText(root.cfg, modelData)]
+                  cellWidths: [jumpMetrics.width]
                 }
               }
             }

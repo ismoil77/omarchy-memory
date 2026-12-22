@@ -323,6 +323,31 @@ function heaviest(cfg, apps, bySwap, titleOf) {
     .map(function(a) { return a.name + " " + formatKb(cfg, a.kb) }).join(", ")
 }
 
+// apps.py watch: { since, jumps }, or null when it is no answer.
+function parseWatch(raw) {
+  var d
+  try { d = JSON.parse(String(raw || "")) } catch (e) { return null }
+  if (!d || !Array.isArray(d.jumps)) return null
+  return { since: Number(d.since) || 0, jumps: d.jumps.filter(function(j) { return j && typeof j.name === "string" && Number(j.to) > 0 }) }
+}
+
+function clock(unix) {
+  var d = new Date(unix * 1000)
+  return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2)
+}
+
+// "0.9 GB → 2.4 GB"; an app that was not there before: "started, 3.4 GB".
+function jumpText(cfg, j) {
+  return Number(j.from) > 0 ? formatKb(cfg, j.from) + " → " + formatKb(cfg, j.to)
+    : tr(cfg, "jumpStarted", { n: formatKb(cfg, j.to) })
+}
+
+// Since when it has been watching, while that is less than the 12 hours in the caption.
+function watchHint(cfg, watch, now) {
+  if (!watch || !watch.since || now - watch.since > 11.9 * 3600) return ""
+  return tr(cfg, "watchSince", { t: clock(watch.since) })
+}
+
 function isGrowing(name, nowKb, snapshots, nowMs) {
   var rate = growthPerMinute(name, nowKb, snapshots, nowMs)
   if (rate < 30 * 1024) return false

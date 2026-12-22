@@ -23,6 +23,7 @@
       "interval": 3,
       "topProcesses": 10,
       "notify": true,
+      "watch": true,
       "language": "auto",
       "textSize": "Normal",
       "animations": true
@@ -46,6 +47,12 @@
         "type": "boolean",
         "label": "Warn when memory runs out",
         "description": "One notification when pressure or swap nears systemd-oomd's kill line, at most every 10 minutes."
+      },
+      {
+        "key": "watch",
+        "type": "boolean",
+        "label": "Watch for sudden growth",
+        "description": "One short look at the apps every 5 minutes; the popup lists who grew suddenly in the last 12 hours."
       },
       {
         "key": "language",

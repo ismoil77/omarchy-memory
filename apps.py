@@ -19,14 +19,20 @@ a pair never carries the start time of another process than the one counted.
 
   apps.py [TOP] [swap]   TOP rows (default 10, at most 50); "swap": the
                          rows holding the most swap first, instead of memory
+  apps.py watch          one look at every app, a few minutes apart: prints
+                         {"since", "jumps": [{"name", "from", "to", "at"}]},
+                         the sudden growths of the last 12 hours, newest first
 
 Reads /proc only; one run takes a few tens of milliseconds, more with many
 large processes (smaps_rollup walks each one's mappings). Runs while the popup
-is open, and once for the names in a warning.
+is open, once for the names in a warning, and "watch" every 5 minutes.
 """
+import fcntl
 import json
 import os
+import stat
 import sys
+import time
 
 
 def app_name(cmdline):
@@ -123,7 +129,108 @@ def collect(proc="/proc", by="rss"):
     return sorted(groups.values(), key=lambda g: (g[by], g["rss"]), reverse=True)
 
 
+# ---------- watch: who grew suddenly ----------
+WATCH_EVERY = 270        # seconds: a second bar asking sooner gets the same answer
+WATCH_GAP = 1200         # an older look is from before a sleep: nothing to compare with
+WATCH_KEEP = 12 * 3600
+JUMP_KB = 700 * 1024     # grew by at least this within three looks (about 15 minutes) ...
+SMALL_KB = 50 * 1024     # (below this an app counts as not there)
+MAX_JUMPS = 5
+
+
+def own_kb(proc="/proc"):
+    """{app: kB} of memory that is the app's own, in RAM or in swap. From
+    /proc/PID/status only: no walk over the mappings, so a look is cheap."""
+    out = {}
+    for pid in os.listdir(proc):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc, pid, "status")) as f:
+                status = f.read()
+            kb = status_kb(status, "RssAnon:") + status_kb(status, "VmSwap:")
+            if kb <= 0:
+                continue
+            with open(os.path.join(proc, pid, "cmdline"), "rb") as f:
+                name = app_name(f.read())
+        except (OSError, UnicodeDecodeError):
+            continue
+        if name:
+            out[name] = out.get(name, 0) + kb
+    return {name: kb for name, kb in out.items() if kb >= SMALL_KB}
+
+
+def look(state, now_kb, now):
+    """The state after one more look: {"since", "looks": [[time, {app: kB}]],
+    "jumps": [{"name", "from", "to", "at", "seen"}]}. A jump: at least JUMP_KB
+    more than the least of the last three looks, and at least twice as much."""
+    looks = [l for l in state.get("looks", []) if 0 <= now - l[0] <= WATCH_GAP][-3:]
+    if not looks or now - looks[-1][0] > WATCH_GAP:
+        looks = []
+    jumps = [j for j in state.get("jumps", []) if 0 <= now - j["at"] <= WATCH_KEEP]
+    for name, kb in now_kb.items():
+        if not looks:
+            break
+        low = min(l[1].get(name, 0) for l in looks)
+        if kb - low < JUMP_KB or kb < 2 * low:
+            continue
+        same = [j for j in jumps if j["name"] == name and now - j["seen"] <= WATCH_GAP]
+        if same:             # still the same growth
+            same[-1]["to"] = max(same[-1]["to"], kb)
+            same[-1]["seen"] = now
+        else:
+            jumps.append({"name": name, "from": low, "to": kb, "at": now, "seen": now})
+    since = state.get("since", now)
+    return {"since": since if 0 <= now - since <= WATCH_KEEP else now - WATCH_KEEP,
+            "looks": looks + [[now, now_kb]], "jumps": jumps[-50:]}
+
+
+def watch_dir():
+    """$XDG_RUNTIME_DIR/ismoil-memory, only when it is ours alone. Gone at logout."""
+    run = os.environ.get("XDG_RUNTIME_DIR")
+    if not run:
+        return None
+    d = os.path.join(run, "ismoil-memory")
+    try:
+        os.makedirs(d, mode=0o700, exist_ok=True)
+        st = os.lstat(d)
+    except OSError:
+        return None
+    return d if stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid() and not st.st_mode & 0o077 else None
+
+
+def watch(now=None, proc="/proc"):
+    now = time.time() if now is None else now
+    d = watch_dir()
+    if not d:
+        return {"since": 0, "jumps": []}
+    # Every bar asks: the lock lets one look, the others read what it saw.
+    lock = os.open(os.path.join(d, "lock"), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        path = os.path.join(d, "watch.json")
+        try:
+            with open(path) as f:
+                state = json.load(f)
+            state["looks"][-1][0], state["jumps"], state["since"]
+        except (OSError, ValueError, LookupError, TypeError):
+            state = {}
+        if not state or not 0 <= now - state["looks"][-1][0] < WATCH_EVERY:
+            state = look(state, own_kb(proc), now)
+            tmp = path + ".tmp"
+            with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), "w") as f:
+                json.dump(state, f)
+            os.replace(tmp, path)
+    finally:
+        os.close(lock)
+    newest = sorted(state["jumps"], key=lambda j: j["at"], reverse=True)[:MAX_JUMPS]
+    return {"since": state["since"], "jumps": [{k: j[k] for k in ("name", "from", "to", "at")} for j in newest]}
+
+
 def main(argv):
+    if argv[:1] == ["watch"]:
+        print(json.dumps(watch(), ensure_ascii=False))
+        return
     try:
         top = max(1, min(50, int(argv[0]))) if argv else 10
     except ValueError:
