@@ -54,7 +54,9 @@ Keys: `Esc` close · `Enter`/`b` btop · `m` bar label · `r` refresh · `+`/`-`
 ## Light on the system
 
 While the popup is closed the widget starts **no process**: it re-reads `/proc/meminfo` and the
-pressure file in place every 3 seconds (`apps.py` runs for the names in a warning, and for one short look every 5 minutes unless `watch` is off; what it saw is kept in `$XDG_RUNTIME_DIR/ismoil-memory/`, owner-only, gone at logout), and the popup itself is not built until it first opens. `oomctl` runs once at start. While the popup is open,
+pressure file in place every 3 seconds. There are two exceptions: `apps.py` runs for the names in a
+warning, and for one short look every 5 minutes unless `watch` is off. What it saw is kept in
+`$XDG_RUNTIME_DIR/ismoil-memory/`, readable only by you, and is gone at logout. The popup itself is not built until it first opens. `oomctl` runs once at start. While the popup is open,
 `apps.py` reads `/proc` every 3 seconds (a few tens of milliseconds), and an opened app is looked
 into every 9 seconds.
 
