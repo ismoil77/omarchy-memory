@@ -38,6 +38,11 @@ percent → icon only), middle click opens btop.
   - **stop** an app or one line inside it: hover, **Stop**, confirm. If it is still running ~3 s
     later the row offers **Force** (SIGKILL). The kernel decides what may be stopped:
     `Not allowed · system (root)`.
+- **you can close**: up to three things that have used almost no processor for an hour and still hold
+  memory: an app (400 MB or more) or a Chromium browser's quiet tabs (300 MB or more together), with
+  one button each and a confirmation. Tabs are unloaded, not closed: they stay in the tab strip and
+  F5 loads them again, but text typed into them is lost. **Don't suggest** hides that app for good
+  (setting `ignored`). The widget never closes anything by itself
 - **jumps in 12 hours**: apps that grew by 700 MB or more within about 15 minutes and at least doubled,
   with the time and "from → to". A jump is a reason to look, not proof of anything bad: opening a big
   project does it too. This is not an antivirus
@@ -77,7 +82,8 @@ On the widget entry in `~/.config/omarchy/shell.json`, or in the shell's bar set
 |---|---|---|
 | `display` | `free` | bar label: `free` (available), `used`, `percent`, `icon` |
 | `notify` | `true` | warn when memory nears oomd's line |
-| `watch` | `true` | look at the apps every 5 minutes and list sudden growths |
+| `watch` | `true` | look at the apps every 5 minutes and list sudden growths and what can be closed |
+| `ignored` | | apps never to suggest closing, separated by commas |
 | `language` | `auto` | `en`, `ru`, or the system locale |
 | `textSize` | `Normal` | `Normal`, `Large`, `Extra large` |
 | `animations` | `true` | |

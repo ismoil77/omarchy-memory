@@ -17,6 +17,12 @@ function tr(cfg, key, params) {
 }
 
 
+// "5.8 of 15.3 GB": one unit when both have the same, or the tile's line is cut.
+function ofKb(cfg, used, total) {
+  var u = formatKb(cfg, used), t = formatKb(cfg, total), unit = t.slice(t.lastIndexOf(" "))
+  return { used: u.slice(-unit.length) === unit ? u.slice(0, -unit.length) : u, total: t }
+}
+
 // "3.0 GB" / "512 MB" in the chosen language.
 function formatKb(cfg, kb) {
   var n = Math.max(0, Number(kb) || 0)
@@ -328,7 +334,48 @@ function parseWatch(raw) {
   var d
   try { d = JSON.parse(String(raw || "")) } catch (e) { return null }
   if (!d || !Array.isArray(d.jumps)) return null
-  return { since: Number(d.since) || 0, jumps: d.jumps.filter(function(j) { return j && typeof j.name === "string" && Number(j.to) > 0 }) }
+  var rows = function(list) {
+    return (Array.isArray(list) ? list : []).filter(function(r) { return r && typeof r.name === "string" && Number(r.kb) > 0 && ids((r.ids || []).join(" ")).length > 0 })
+  }
+  return { since: Number(d.since) || 0, jumps: d.jumps.filter(function(j) { return j && typeof j.name === "string" && Number(j.to) > 0 }),
+           idle: rows(d.idle), tabs: rows(d.tabs) }
+}
+
+// ---------- advice: what can be closed without missing it ----------
+
+// Quiet by nature: closing one of these ends the desktop, not an app.
+var DESKTOP = ["quickshell", "qs", "omarchy-shell", "hyprland", "xwayland", "waybar", "mako", "walker"]
+
+// At most three things, the heaviest first: { key, kind: "app" | "tabs", name, title, kb, count, quiet, ids }.
+// An app only when it has a desktop entry: what runs behind the scenes (a database, a server)
+// is quiet because it waits. `ignored`: names the user said not to suggest again.
+function advice(watched, ignored, entryOf) {
+  if (!watched) return []
+  var out = []
+  var add = function(kind, r) {
+    var entry = entryOf(r.name)
+    if (ignored.indexOf(r.name) >= 0 || DESKTOP.indexOf(r.name.toLowerCase()) >= 0 || (kind === "app" && !entry)) return
+    out.push({ key: kind + ":" + r.name, kind: kind, name: r.name, title: entry && entry.name ? entry.name : r.name,
+               kb: Number(r.kb), count: Number(r.count) || r.ids.length, quiet: Number(r.quiet), ids: r.ids })
+  }
+  watched.idle.forEach(function(r) { add("app", r) })
+  watched.tabs.forEach(function(r) { add("tabs", r) })
+  return out.sort(function(a, b) { return b.kb - a.kb }).slice(0, 3)
+}
+
+function adviceKb(list) { return list.reduce(function(sum, a) { return sum + a.kb }, 0) }
+
+// "a, b" -> ["a", "b"]
+function names(text) {
+  return String(text || "").split(",").map(function(t) { return t.trim() }).filter(function(t) { return t !== "" })
+}
+
+function adviceTitle(cfg, a) { return a.kind === "tabs" ? tr(cfg, "adviceTabs", { app: a.title }) : a.title }
+
+// "quiet for 3 h · holds 3.4 GB". Whole hours, rounded down: never more than it was.
+function adviceText(cfg, a, now) {
+  var parts = [tr(cfg, "adviceQuiet", { n: Math.max(1, Math.floor((now - a.quiet) / 3600)) }), tr(cfg, "adviceHolds", { n: formatKb(cfg, a.kb) })]
+  return parts.join(" · ")
 }
 
 function clock(unix) {

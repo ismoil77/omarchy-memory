@@ -21,7 +21,10 @@ a pair never carries the start time of another process than the one counted.
                          rows holding the most swap first, instead of memory
   apps.py watch          one look at every app, a few minutes apart: prints
                          {"since", "jumps": [{"name", "from", "to", "at"}]},
-                         the sudden growths of the last 12 hours, newest first
+                         the sudden growths of the last 12 hours, newest first,
+                         and what sits quiet: "idle": [{"name", "kb", "quiet", "ids"}]
+                         (apps), "tabs": [{"name", "kb", "count", "quiet", "ids"}]
+                         (browser tabs); "quiet" is since when, in unix seconds
 
 Reads /proc only; one run takes a few tens of milliseconds, more with many
 large processes (smaps_rollup walks each one's mappings). Runs while the popup
@@ -138,10 +141,20 @@ SMALL_KB = 50 * 1024     # (below this an app counts as not there)
 MAX_JUMPS = 5
 
 
-def own_kb(proc="/proc"):
-    """{app: kB} of memory that is the app's own, in RAM or in swap. From
-    /proc/PID/status only: no walk over the mappings, so a look is cheap."""
-    out = {}
+QUIET_FOR = 3600         # an hour without work ...
+QUIET_CPU = 0.01         # ... is under 1% of one core, for an app or for one tab
+IDLE_APP_KB = 400 * 1024 # and it must hold enough to be worth closing
+IDLE_TABS_KB = 300 * 1024
+TICKS = os.sysconf("SC_CLK_TCK")
+BROWSERS = ("chrome", "chromium", "brave", "vivaldi-bin", "vivaldi", "msedge", "opera", "thorium", "helium")
+
+
+def scan(proc="/proc"):
+    """[{"name", "kb", "id": PID:START, "ticks": CPU time, "tab", "mine"}] for
+    every process with memory of its own, in RAM or in swap. From status, stat
+    and cmdline only: no walk over the mappings, so a look is cheap."""
+    out = []
+    me = os.getuid()
     for pid in os.listdir(proc):
         if not pid.isdigit():
             continue
@@ -152,12 +165,76 @@ def own_kb(proc="/proc"):
             if kb <= 0:
                 continue
             with open(os.path.join(proc, pid, "cmdline"), "rb") as f:
-                name = app_name(f.read())
-        except (OSError, UnicodeDecodeError):
+                cmdline = f.read()
+            with open(os.path.join(proc, pid, "stat"), "rb") as f:
+                fields = f.read().rsplit(b") ", 1)[1].split()
+            ticks, start = int(fields[11]) + int(fields[12]), int(fields[19])
+        except (OSError, UnicodeDecodeError, IndexError, ValueError):
             continue
-        if name:
-            out[name] = out.get(name, 0) + kb
+        name = app_name(cmdline)
+        if not name:
+            continue
+        args = cmdline.replace(b"\0", b" ").split(b" ")
+        out.append({"name": name, "kb": kb, "id": "%s:%d" % (pid, start), "ticks": ticks,
+                    "mine": status_kb(status, "\nUid:") == me,
+                    # The same rule as breakdown.sh: extensions and the browser's own pages are not tabs.
+                    "tab": name in BROWSERS and b"--type=renderer" in args
+                           and b"--extension-process" not in args and b"--top-chrome-webui" not in args})
+    return out
+
+
+def own_kb(procs):
+    """{app: kB} of the memory that is the app's own."""
+    out = {}
+    for p in procs:
+        out[p["name"]] = out.get(p["name"], 0) + p["kb"]
     return {name: kb for name, kb in out.items() if kb >= SMALL_KB}
+
+
+def worked(procs, ticks):
+    """CPU ticks since `ticks` ({PID:START: ticks}) was taken, per process and
+    per app. A process that was not there then counts with all it has used."""
+    each = {p["id"]: max(0, p["ticks"] - ticks.get(p["id"], 0)) for p in procs}
+    apps = {}
+    for p in procs:
+        apps[p["name"]] = apps.get(p["name"], 0) + each[p["id"]]
+    return each, apps
+
+
+def quiet_look(old, procs, now, before):
+    """{"ticks": {id: ticks}, "tabs": {id: quiet since}, "apps": {name: quiet since}}
+    after one more look. `before`: when `old` was taken, None when there is
+    nothing to compare with (the first look, or one from before a sleep)."""
+    old = old if before is not None else {}
+    each, apps = worked(procs, old.get("ticks", {}))
+    limit = QUIET_CPU * TICKS * (now - before) if before is not None else 0
+    quiet = lambda was, used, key: was.get(key, before) if before is not None and used <= limit else now
+    return {"ticks": {p["id"]: p["ticks"] for p in procs if p["mine"]},
+            "tabs": {p["id"]: quiet(old.get("tabs", {}), each[p["id"]], p["id"]) for p in procs if p["tab"] and p["mine"]},
+            "apps": {name: quiet(old.get("apps", {}), used, name) for name, used in apps.items()}}
+
+
+def sleepers(q, procs, now, at):
+    """What has been quiet for an hour and still is: (apps, tabs). `at`: when `q` was taken."""
+    each, apps = worked(procs, q["ticks"])
+    limit = QUIET_CPU * TICKS * max(30, now - at)
+    by_name = {}
+    for p in procs:
+        by_name.setdefault(p["name"], []).append(p)
+    idle, tabs = [], []
+    for name, group in by_name.items():
+        since = q["apps"].get(name, now)
+        kb = sum(p["kb"] for p in group)
+        if all(p["mine"] for p in group) and now - since >= QUIET_FOR and apps[name] <= limit and kb >= IDLE_APP_KB:
+            idle.append({"name": name, "kb": kb, "quiet": since, "ids": [p["id"] for p in group]})
+            continue
+        still = [p for p in group if p["tab"] and now - q["tabs"].get(p["id"], now) >= QUIET_FOR and each[p["id"]] <= limit]
+        kb = sum(p["kb"] for p in still)
+        if kb >= IDLE_TABS_KB:
+            tabs.append({"name": name, "kb": kb, "count": len(still), "quiet": max(q["tabs"][p["id"]] for p in still),
+                         "ids": [p["id"] for p in still]})
+    biggest = lambda rows: sorted(rows, key=lambda r: r["kb"], reverse=True)[:10]
+    return biggest(idle), biggest(tabs)
 
 
 def look(state, now_kb, now):
@@ -203,7 +280,7 @@ def watch(now=None, proc="/proc"):
     now = time.time() if now is None else now
     d = watch_dir()
     if not d:
-        return {"since": 0, "jumps": []}
+        return {"since": 0, "jumps": [], "idle": [], "tabs": []}
     # Every bar asks: the lock lets one look, the others read what it saw.
     lock = os.open(os.path.join(d, "lock"), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
@@ -213,10 +290,17 @@ def watch(now=None, proc="/proc"):
             with open(path) as f:
                 state = json.load(f)
             state["looks"][-1][0], state["jumps"], state["since"]
+            q = state.get("quiet") or {}
+            q = q if all(isinstance(q.get(k), dict) for k in ("ticks", "tabs", "apps")) else {}
         except (OSError, ValueError, LookupError, TypeError):
-            state = {}
-        if not state or not 0 <= now - state["looks"][-1][0] < WATCH_EVERY:
-            state = look(state, own_kb(proc), now)
+            state, q = {}, {}
+        procs = scan(proc)
+        at = state["looks"][-1][0] if state else None
+        if not state or not q or not 0 <= now - state["looks"][-1][0] < WATCH_EVERY:
+            q = quiet_look(q, procs, now, at if q and 0 < now - at <= WATCH_GAP else None)
+            state = look(state, own_kb(procs), now)
+            state["quiet"] = q
+            at = now
             tmp = path + ".tmp"
             with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), "w") as f:
                 json.dump(state, f)
@@ -224,7 +308,9 @@ def watch(now=None, proc="/proc"):
     finally:
         os.close(lock)
     newest = sorted(state["jumps"], key=lambda j: j["at"], reverse=True)[:MAX_JUMPS]
-    return {"since": state["since"], "jumps": [{k: j[k] for k in ("name", "from", "to", "at")} for j in newest]}
+    idle, tabs = sleepers(q, procs, now, at)
+    return {"since": state["since"], "jumps": [{k: j[k] for k in ("name", "from", "to", "at")} for j in newest],
+            "idle": idle, "tabs": tabs}
 
 
 def main(argv):

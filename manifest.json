@@ -5,7 +5,7 @@
   "version": "2.4.0",
   "author": "ismoil",
   "license": "MIT",
-  "description": "RAM at a glance: calm, tight or danger, judged the way systemd-oomd does. Pressure, swap, zram and cache, a 10-minute chart, and the apps eating memory: open one to see its tabs or scripts, stop it in two clicks. Notes who grew suddenly in the last 12 hours. English and Russian.",
+  "description": "RAM at a glance: calm, tight or danger, judged the way systemd-oomd does. Pressure, swap, zram and cache, a 10-minute chart, and the apps eating memory: open one to see its tabs or scripts, stop it in two clicks. Suggests what sits quiet and can be closed, one button each; never closes anything by itself. English and Russian.",
   "kinds": [
     "bar-widget"
   ],
@@ -24,6 +24,7 @@
       "topProcesses": 10,
       "notify": true,
       "watch": true,
+      "ignored": "",
       "language": "auto",
       "textSize": "Normal",
       "animations": true
@@ -52,7 +53,14 @@
         "key": "watch",
         "type": "boolean",
         "label": "Watch for sudden growth",
-        "description": "One short look at the apps every 5 minutes; the popup lists who grew suddenly in the last 12 hours."
+        "description": "One short look at the apps every 5 minutes; the popup lists who grew suddenly in the last 12 hours and what has been quiet for an hour and can be closed."
+      },
+      {
+        "key": "ignored",
+        "type": "string",
+        "label": "Never suggest closing",
+        "defaultValue": "",
+        "description": "Names separated by commas. \"Don't suggest\" in the popup adds to it."
       },
       {
         "key": "language",

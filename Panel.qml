@@ -287,6 +287,40 @@ Panel {
     onTriggered: watchProc.running = true
   }
 
+  // ---------- advice: what sits quiet and can be closed ----------
+  readonly property var ignored: Model.names(setting("ignored", ""))
+  readonly property var advice: watchOn ? Model.advice(watched, ignored, entryFor) : []
+  // The one advice in hand: { key, phase: "armed" | "closing" | "stuck", ids }. The ids are
+  // those shown when the button was pressed, whatever a later look finds.
+  property var advised: null
+
+  function armAdvice(a) { advised = { key: a.key, phase: "armed", ids: a.ids } }
+
+  function closeAdvised(a) {
+    if (adviceProc.running || !advised || advised.key !== a.key || advised.phase !== "armed") return
+    advised = { key: a.key, phase: "closing", ids: advised.ids }
+    adviceProc.command = ["python3", killScript, a.name, "TERM"].concat(advised.ids)
+    adviceProc.running = true
+  }
+
+  function neverAdvise(name) {
+    advised = null
+    if (ignored.indexOf(name) < 0) saveSettings({ ignored: ignored.concat([name]).join(", ") })
+  }
+
+  Process { id: adviceProc; onExited: adviceCheck.restart() }
+
+  // Time to leave politely, then one more look: gone means it is no longer in the list.
+  Timer {
+    id: adviceCheck
+    interval: 3000
+    onTriggered: {
+      if (root.advised && root.advised.phase === "closing") root.advised = Object.assign({}, root.advised, { phase: "stuck" })
+      watchProc.running = true
+      root.refreshApps()
+    }
+  }
+
   function refreshBreakdown() {
     if (expanded === "" || breakdownProc.running) return
     breakdownProc.command = ["sh", breakdownScript, expanded]
@@ -329,6 +363,7 @@ Panel {
 
   // Esc first drops a pending confirm, then closes the popup.
   function escapePressed() {
+    if (advised && advised.phase === "armed") { advised = null; return }
     if (subArmed !== "") { subArmed = ""; return }
     var next = {}
     var dropped = false
@@ -458,10 +493,13 @@ Panel {
   onOpenedChanged: {
     if (opened) {
       poll()
+      // What was quiet five minutes ago may be in use by now.
+      if (watchOn) watchProc.running = true
     } else {
       expanded = ""
       breakdown = []
       subArmed = ""
+      advised = null
     }
   }
 
@@ -610,6 +648,117 @@ Panel {
               }
             }
 
+            // ---------- Advice: what sits quiet, one button each ----------
+            Kit.Section {
+              id: adviceCard
+              visible: root.watchOn && root.watched !== null
+              width: parent.width
+              look: skin
+              caption: root.tr("sectionAdvice")
+              hint: root.advice.length > 1 ? root.tr("adviceTotal", { n: root.kb(Model.adviceKb(root.advice)) }) : ""
+              spacing: Style.space(6)
+
+              Text {
+                visible: root.advice.length === 0
+                width: parent.width
+                textFormat: Text.PlainText
+                text: root.watched && Date.now() / 1000 - root.watched.since < 3900 ? root.tr("adviceNoneYet") : root.tr("adviceNone")
+                color: skin.dim
+                font.family: skin.fontFamily
+                font.pixelSize: skin.small
+                elide: Text.ElideRight
+              }
+
+              Repeater {
+                model: root.advice
+
+                delegate: Item {
+                  id: tip
+                  required property var modelData
+                  readonly property string phase: root.advised && root.advised.key === modelData.key ? root.advised.phase : ""
+                  readonly property var entry: root.entryFor(modelData.name)
+                  width: adviceCard.width - adviceCard.padding * 2
+                  // Two lines of text and the buttons: the same height in every phase.
+                  implicitHeight: Math.max(tipIcon.height, tipText.implicitHeight, closeButton.implicitHeight) + Style.space(6)
+
+                  Kit.AppIcon {
+                    id: tipIcon
+                    look: skin
+                    size: Math.round(skin.small * 2.6)
+                    name: tip.modelData.title
+                    source: Quickshell.iconPath(tip.entry && tip.entry.icon ? tip.entry.icon : tip.modelData.name, true)
+                    anchors.verticalCenter: parent.verticalCenter
+                  }
+
+                  Column {
+                    id: tipText
+                    anchors.left: tipIcon.right
+                    anchors.leftMargin: Style.space(10)
+                    anchors.right: tipButtons.left
+                    anchors.rightMargin: Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Text {
+                      width: parent.width
+                      textFormat: Text.PlainText
+                      text: Model.adviceTitle(root.cfg, tip.modelData)
+                      color: skin.ink
+                      font.family: skin.fontFamily
+                      font.pixelSize: skin.body
+                      font.bold: true
+                      elide: Text.ElideRight
+                    }
+                    Text {
+                      width: parent.width
+                      textFormat: Text.PlainText
+                      text: tip.phase === "armed" ? root.tr(tip.modelData.kind === "tabs" ? "adviceSureTabs" : "adviceSureApp")
+                          : tip.phase === "closing" ? root.tr("adviceClosing")
+                          : tip.phase === "stuck" ? root.tr("adviceStuck")
+                          : Model.adviceText(root.cfg, tip.modelData, Date.now() / 1000)
+                      color: tip.phase === "armed" || tip.phase === "stuck" ? skin.warnText : skin.dim
+                      font.family: skin.fontFamily
+                      font.pixelSize: skin.small
+                      font.features: { "tnum": 1 }
+                      elide: Text.ElideRight
+                    }
+                  }
+
+                  Row {
+                    id: tipButtons
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(6)
+
+                    Kit.ActionButton {
+                      visible: tip.phase === "" || tip.phase === "stuck"
+                      look: skin
+                      compact: true
+                      text: root.tr("adviceNever")
+                      onClicked: root.neverAdvise(tip.modelData.name)
+                    }
+                    Kit.ActionButton {
+                      visible: tip.phase === "armed"
+                      look: skin
+                      compact: true
+                      text: root.tr("cancel")
+                      onClicked: root.advised = null
+                    }
+                    Kit.ActionButton {
+                      id: closeButton
+                      visible: tip.phase !== "closing"
+                      look: skin
+                      compact: true
+                      primary: tip.phase !== "armed"
+                      danger: tip.phase === "armed"
+                      sizeSamples: [root.tr("adviceClose"), root.tr("adviceUnload")]
+                      text: root.tr(tip.modelData.kind === "tabs" ? "adviceUnload" : "adviceClose")
+                      onClicked: tip.phase === "armed" ? root.closeAdvised(tip.modelData) : root.armAdvice(tip.modelData)
+                    }
+                  }
+                }
+              }
+            }
+
             // ---------- Last 10 minutes, and what RAM is made of now ----------
             Kit.Section {
               width: parent.width
@@ -657,7 +806,6 @@ Panel {
               Kit.Tile {
                 look: skin
                 caption: root.tr("tilePressure")
-                detailLines: 2
                 value: root.pressure ? Model.pressureText(root.pressure.full) : "—"
                 fraction: root.pressure ? Math.min(1, root.pressure.full / (root.pressureLimit * 1.25)) : 0
                 mark: 0.8
@@ -668,8 +816,8 @@ Panel {
 
               Kit.Tile {
                 look: skin
+                readonly property var swapText: Model.ofKb(root.cfg, root.mem.swapUsedKb, root.mem.swapTotalKb)
                 caption: root.tr("tileSwap")
-                detailLines: 2
                 // Swap traffic beside the caption: fixed-width figures, so it does not jump.
                 aside: root.mem.swapTotalKb > 0 && root.rate.inKb + root.rate.outKb >= 64
                        ? root.tr("tileSwapRate", { in: Model.fixedKb(root.rate.inKb), out: Model.fixedKb(root.rate.outKb) }) : ""
@@ -678,8 +826,8 @@ Panel {
                 mark: root.oom ? root.oom.swapLimit : -1
                 fill: skin.levelFill(root.mood.why === "whySwap" ? root.kitLevel : "good")
                 detail: root.mem.swapTotalKb <= 0 ? ""
-                      : (root.oom ? root.tr("tileSwapKill", { used: root.kb(root.mem.swapUsedKb), total: root.kb(root.mem.swapTotalKb), limit: Model.percent(root.oom.swapLimit) })
-                                  : root.tr("tileSwapPlain", { used: root.kb(root.mem.swapUsedKb), total: root.kb(root.mem.swapTotalKb) }))
+                      : (root.oom ? root.tr("tileSwapKill", { used: swapText.used, total: swapText.total, limit: Model.percent(root.oom.swapLimit) })
+                                  : root.tr("tileSwapPlain", swapText))
 
               }
 
@@ -688,21 +836,12 @@ Panel {
             // ---------- Who grew suddenly ----------
             Kit.Section {
               id: jumpsCard
-              visible: root.watchOn && root.watched !== null
+              visible: root.watchOn && root.watched !== null && root.watched.jumps.length > 0
               width: parent.width
               look: skin
               caption: root.tr("sectionJumps")
               hint: Model.watchHint(root.cfg, root.watched, Date.now() / 1000)
               TextMetrics { id: jumpMetrics; font.family: skin.fontFamily; font.pixelSize: skin.small; text: "000,0 " + root.tr("unitMB") + " → 000,0 " + root.tr("unitGB") }
-
-              Text {
-                visible: root.watched !== null && root.watched.jumps.length === 0
-                textFormat: Text.PlainText
-                text: root.tr("jumpsNone")
-                color: skin.dim
-                font.family: skin.fontFamily
-                font.pixelSize: skin.small
-              }
 
               Repeater {
                 model: root.watched ? root.watched.jumps : []

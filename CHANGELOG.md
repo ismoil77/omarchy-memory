@@ -2,6 +2,8 @@
 
 ## 2.4.0
 
+- "You can close": what has been quiet for an hour and still holds memory, an app or a browser's quiet tabs, with one button and a confirmation. Tabs are unloaded, not closed. "Don't suggest" hides an app for good. Nothing is ever closed by itself.
+- Kit 2.8.3: button labels are no longer cut. The swap tile fits one line.
 - When swap is what runs out, the app list is sorted by swap: the app that sits there is on top even if it holds little RAM. The caption says so.
 - "Jumps in 12 hours": which apps grew suddenly (by 700 MB or more within about 15 minutes, at least doubling), when, and from what to what. One short look every 5 minutes, kept only until logout. `watch: false` turns it off.
 - A shorter popup: zram moved into the card of what RAM is made of, the cache is no longer shown twice, jumps stand above the apps.

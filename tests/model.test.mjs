@@ -245,3 +245,22 @@ test("jumps: from and to, a new app, and since when it watches", () => {
   assert.match(M.watchHint(en, { since: now - 3600, jumps: [] }, now), /^watching since \d\d:\d\d$/)
   assert.equal(M.watchHint(en, { since: now - 12 * 3600, jumps: [] }, now), "")
 })
+
+test("advice: the heaviest first, only real apps, nothing the user turned off", () => {
+  const w = M.parseWatch(JSON.stringify({ since: 1, jumps: [], idle: [
+    { name: "phpstorm", kb: 3565158, quiet: 1000, ids: ["1:1"] }, { name: "mysqld", kb: 9000000, quiet: 1000, ids: ["2:1"] },
+    { name: "quickshell", kb: 900000, quiet: 1000, ids: ["3:1"] }, { name: "telegram", kb: 700000, quiet: 1000, ids: ["4:1"] },
+    { name: "broken", kb: 700000, quiet: 1000 }],
+    tabs: [{ name: "chrome", kb: 4000000, count: 12, quiet: 1000, ids: ["5:1", "6:1"] }] }))
+  const entry = (n) => (n === "mysqld" ? null : { name: n.toUpperCase() })
+  const list = M.advice(w, ["telegram"], entry)
+  assert.deepEqual([...list].map((a) => a.key), ["tabs:chrome", "app:phpstorm"])
+  assert.equal(M.adviceText(ru, list[0], 1000 + 3 * 3600 + 60), "молчит 3 ч · держит 3,8 ГБ")
+  // One unit when both have the same; "МБ из ГБ" keeps both.
+  assert.deepEqual({ ...M.ofKb(ru, 5.8 * 1048576, 15.3 * 1048576) }, { used: "5,8", total: "15,3 ГБ" })
+  assert.deepEqual({ ...M.ofKb(ru, 300 * 1024, 15.3 * 1048576) }, { used: "300 МБ", total: "15,3 ГБ" })
+  assert.equal(M.adviceText(en, list[1], 1000 + 7199), "quiet for 1 h · holds 3.4 GB")
+  assert.equal(M.adviceKb(list), 7565158)
+  assert.deepEqual([...M.advice(null, [], entry)], [])
+  assert.deepEqual([...M.names(" a, b ,,")], ["a", "b"])
+})

@@ -9,6 +9,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import apps  # noqa: E402
 
 
+def row(name, kb, pid=1, ticks=0, tab=False, mine=True):
+    return {"name": name, "kb": kb, "id": "%d:9" % pid, "ticks": ticks, "tab": tab, "mine": mine}
+
+
 def proc(root, pid, cmdline, rss, swap=0):
     d = os.path.join(root, str(pid))
     os.makedirs(d)
@@ -127,13 +131,12 @@ class Apps(unittest.TestCase):
     def test_watch_looks_once_for_all_bars_and_keeps_it_private(self):
         with tempfile.TemporaryDirectory() as run, mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": run}):
             seen = []
-            def own(proc):
+            def scan(proc):
                 seen.append(1)
-                return {"x": 900 * 1024} if len(seen) > 1 else {}
-            with mock.patch.object(apps, "own_kb", own):
-                self.assertEqual(apps.watch(1000), {"since": 1000, "jumps": []})
-                apps.watch(1001)
-                self.assertEqual(len(seen), 1)
+                return [row("x", 900 * 1024)] if len(seen) > 1 else []
+            with mock.patch.object(apps, "scan", scan):
+                self.assertEqual(apps.watch(1000), {"since": 1000, "jumps": [], "idle": [], "tabs": []})
+                self.assertEqual(apps.watch(1001)["jumps"], [], "too soon for a second look")
                 self.assertEqual(apps.watch(1300)["jumps"], [{"name": "x", "from": 0, "to": 900 * 1024, "at": 1300}])
             d = os.path.join(run, "ismoil-memory")
             self.assertEqual(os.stat(d).st_mode & 0o777, 0o700)
@@ -141,6 +144,24 @@ class Apps(unittest.TestCase):
             with open(os.path.join(d, "watch.json"), "w") as f:
                 f.write("{broken")
             self.assertEqual(apps.watch(2000)["jumps"], [])
+
+    def test_quiet_for_an_hour_is_advice_and_work_or_a_sleep_ends_it(self):
+        gb = 1024 * 1024
+        def look(q, at, now, **ticks):
+            procs = [row("ide", 3 * gb, 1, ticks.get("ide", 0)), row("chrome", gb, 2, ticks.get("chrome", 0)),
+                     row("chrome", gb, 3, 0, tab=True), row("chrome", gb // 100, 4, 0, tab=True), row("sshd", gb, 5, 0, mine=False)]
+            return apps.quiet_look(q, procs, now, at), procs
+        q, busy = look({}, None, 0), 0
+        q = q[0]
+        for i in range(1, 14):
+            busy += 100 * apps.TICKS                      # chrome itself works, its tabs and the IDE do not
+            q, procs = look(q, (i - 1) * 300, i * 300, chrome=busy)
+        idle, tabs = apps.sleepers(q, procs, 3900, 3900)
+        self.assertEqual([(a["name"], a["kb"], a["ids"]) for a in idle], [("ide", 3 * gb, ["1:9"])])
+        self.assertEqual([(t["name"], t["count"], t["ids"]) for t in tabs], [("chrome", 2, ["3:9", "4:9"])])
+        # Used again since that look: no longer advice.
+        self.assertEqual(apps.sleepers(q, [dict(procs[0], ticks=5 * apps.TICKS)], 4000, 3900)[0], [])
+        self.assertEqual(apps.sleepers(look(q, None, 4200)[0], procs, 4200, 4200), ([], []), "after a sleep it counts anew")
 
     def test_app_name(self):
         self.assertEqual(apps.app_name(b"/usr/bin/python3\0x.py"), "python3")
