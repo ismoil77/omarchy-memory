@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "kit" as Kit
 import "Model.js" as Model
@@ -133,8 +134,8 @@ Panel {
     themeColors: themePalette.colors
   }
   // The bar tints with the theme's own yellow/red, not the popup-adjusted ones.
-  readonly property color levelBase: mood.level === "danger" ? skin.themed("red", Color.urgent)
-                                   : mood.level === "tight" ? skin.themed("yellow", "#d0a215") : Color.accent
+  readonly property color levelBase: mood.level === "danger" ? skin.themed("red", Commons.Color.urgent)
+                                   : mood.level === "tight" ? skin.themed("yellow", "#d0a215") : Commons.Color.accent
 
   TextMetrics { id: sizeMetrics; font.family: skin.fontFamily; font.pixelSize: skin.small; text: "00,0 " + root.tr("unitGB") }
 
@@ -640,9 +641,16 @@ Panel {
                 { value: root.mem.freeKb, color: skin.track, label: root.tr("partFree"), text: Model.shortKb(root.mem.freeKb) }
               ].filter(function(s) { return s.value > 0 })
             }
+
+            Kit.InfoPair {
+              visible: root.zram !== null && root.zram.origKb > 0
+              look: skin
+              label: root.tr("tileZram") + (root.zram ? " · " + root.tr("tileZramDetail", { orig: root.kb(root.zram.origKb), used: root.kb(root.zram.usedKb) }) : "")
+              value: Model.ratioText(root.cfg, root.zram)
+            }
             }
 
-            // ---------- Pressure · swap · zram · cache ----------
+            // ---------- Pressure · swap (the cache and zram are in the card above) ----------
             Kit.TileRow {
               width: parent.width
 
@@ -677,26 +685,37 @@ Panel {
 
             }
 
-            Kit.TileRow {
+            // ---------- Who grew suddenly ----------
+            Kit.Section {
+              id: jumpsCard
+              visible: root.watchOn && root.watched !== null
               width: parent.width
+              look: skin
+              caption: root.tr("sectionJumps")
+              hint: Model.watchHint(root.cfg, root.watched, Date.now() / 1000)
+              TextMetrics { id: jumpMetrics; font.family: skin.fontFamily; font.pixelSize: skin.small; text: "000,0 " + root.tr("unitMB") + " → 000,0 " + root.tr("unitGB") }
 
-              Kit.Tile {
-                visible: root.zram !== null && root.zram.origKb > 0
-                look: skin
-                caption: root.tr("tileZram")
-                detailLines: 2
-                value: Model.ratioText(root.cfg, root.zram)
-                detail: root.zram ? root.tr("tileZramDetail", { orig: root.kb(root.zram.origKb), used: root.kb(root.zram.usedKb) }) : ""
+              Text {
+                visible: root.watched !== null && root.watched.jumps.length === 0
+                textFormat: Text.PlainText
+                text: root.tr("jumpsNone")
+                color: skin.dim
+                font.family: skin.fontFamily
+                font.pixelSize: skin.small
               }
 
-              Kit.Tile {
-                look: skin
-                caption: root.tr("tileCache")
-                detailLines: 2
-                value: root.kb(root.mem.cacheKb)
-                detail: root.freeState === "freeing" ? root.tr("freeing")
-                      : root.freeState === "done" ? (root.freedKb >= 1024 ? root.tr("freed", { n: root.kb(root.freedKb) }) : root.tr("freedNone"))
-                      : root.tr("tileCacheDetail")
+              Repeater {
+                model: root.watched ? root.watched.jumps : []
+                delegate: Kit.StatRow {
+                  required property var modelData
+                  readonly property var entry: root.entryFor(modelData.name)
+                  width: jumpsCard.width - jumpsCard.padding * 2
+                  look: skin
+                  name: entry && entry.name ? entry.name : modelData.name
+                  note: Model.clock(modelData.at)
+                  cells: [Model.jumpText(root.cfg, modelData)]
+                  cellWidths: [jumpMetrics.width]
+                }
               }
             }
 
@@ -1016,40 +1035,6 @@ Panel {
               }
             }
 
-            // ---------- Who grew suddenly ----------
-            Kit.Section {
-              id: jumpsCard
-              visible: root.watchOn && root.watched !== null
-              width: parent.width
-              look: skin
-              caption: root.tr("sectionJumps")
-              hint: Model.watchHint(root.cfg, root.watched, Date.now() / 1000)
-              TextMetrics { id: jumpMetrics; font.family: skin.fontFamily; font.pixelSize: skin.small; text: "000,0 " + root.tr("unitMB") + " → 000,0 " + root.tr("unitGB") }
-
-              Text {
-                visible: root.watched !== null && root.watched.jumps.length === 0
-                textFormat: Text.PlainText
-                text: root.tr("jumpsNone")
-                color: skin.dim
-                font.family: skin.fontFamily
-                font.pixelSize: skin.small
-              }
-
-              Repeater {
-                model: root.watched ? root.watched.jumps : []
-                delegate: Kit.StatRow {
-                  required property var modelData
-                  readonly property var entry: root.entryFor(modelData.name)
-                  width: jumpsCard.width - jumpsCard.padding * 2
-                  look: skin
-                  name: entry && entry.name ? entry.name : modelData.name
-                  note: Model.clock(modelData.at)
-                  cells: [Model.jumpText(root.cfg, modelData)]
-                  cellWidths: [jumpMetrics.width]
-                }
-              }
-            }
-
             // ---------- Actions ----------
             Kit.ActionRow {
               width: parent.width
@@ -1059,7 +1044,11 @@ Panel {
                 enabled: root.freeState === ""
                 look: skin
                 iconText: "󰃢"
-                text: root.freeState === "freeing" ? root.tr("freeing") : root.tr("freeCache")
+                // What came of it is said on the button itself; its width never changes.
+                sizeSamples: [root.tr("freeCache"), root.tr("freeing"), root.tr("freedNone"), root.tr("freed", { n: root.kb(1048576000) })]
+                text: root.freeState === "freeing" ? root.tr("freeing")
+                    : root.freeState === "done" ? (root.freedKb >= 1024 ? root.tr("freed", { n: root.kb(root.freedKb) }) : root.tr("freedNone"))
+                    : root.tr("freeCache")
                 primary: true
                 onClicked: root.freeCache()
               }

@@ -27,7 +27,7 @@ percent → icon only), middle click opens btop.
 - **pressure** and **swap** against systemd-oomd's own kill lines (read from `oomctl`), with swap
   traffic per second
 - **zram**: how much it squeezed, e.g. 7.1 GB into 2.2 GB (3.2×)
-- **cache**, with **Free it now**: asks the kernel to drop cached files only (`memory.reclaim` with
+- **cache**, among the parts above; **Free cache** at the bottom, which then says how much came back: asks the kernel to drop cached files only (`memory.reclaim` with
   `swappiness=0` on your own app.slice — nothing goes to swap, nothing is killed, no root)
 - **apps** holding the most memory (PSS: memory shared between an app's processes is counted once),
   with their icon, the memory each keeps **in swap**, and
@@ -59,8 +59,15 @@ into every 9 seconds.
 omarchy plugin add https://github.com/ismoil77/omarchy-memory --enable
 ```
 
-Update with `omarchy plugin update ismoil.memory`. Remove: `omarchy plugin remove ismoil.memory`,
-then delete its entry from `shell.json` if it is still there.
+Update with `omarchy plugin update ismoil.memory`.
+
+## Remove
+
+```sh
+omarchy plugin remove ismoil.memory
+```
+
+Then delete its entry from `~/.config/omarchy/shell.json` if it is still there. Nothing else is left on disk.
 
 ## Settings
 
