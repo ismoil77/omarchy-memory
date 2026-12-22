@@ -27,26 +27,38 @@ percent → icon only), middle click opens btop.
 - **pressure** and **swap** against systemd-oomd's own kill lines (read from `oomctl`), with swap
   traffic per second
 - **zram**: how much it squeezed, e.g. 7.1 GB into 2.2 GB (3.2×)
-- **cache**, with **Free it now**: asks the kernel to drop cached files only (`memory.reclaim` with
+- **cache**, among the parts above; **Free cache** at the bottom, which then says how much came back: asks the kernel to drop cached files only (`memory.reclaim` with
   `swappiness=0` on your own app.slice — nothing goes to swap, nothing is killed, no root)
 - **apps** holding the most memory (PSS: memory shared between an app's processes is counted once),
   with their icon, the memory each keeps **in swap**, and
   **↑ growing** when one grows by 30 MB a minute. Rows keep their places while the pointer is over
-  the list.
+  the list. When swap is what runs out, the list is sorted by swap instead, and the caption says so
   - **open an app** to see what is inside it: browser tabs, extensions, GPU process; for node, php,
     python and the like one line per script and project folder
   - **stop** an app or one line inside it: hover, **Stop**, confirm. If it is still running ~3 s
     later the row offers **Force** (SIGKILL). The kernel decides what may be stopped:
     `Not allowed · system (root)`.
+- **you can close**: up to three things that have used almost no processor for an hour and still hold
+  memory, with one button each and a confirmation: an app (400 MB or more), a Chromium browser's quiet
+  tabs (300 MB or more together), or a development server left behind (400 MB or more). Such a server
+  still listens on its port, but whatever started it is gone and nobody is connected; it is named by
+  its project folder and port. Tabs are unloaded, not closed: they stay in the tab strip and
+  F5 loads them again, but text typed into them is lost. **Don't suggest** hides that app for good
+  (setting `ignored`). Terminals, agent sessions and programs running in a terminal are never suggested. The widget never closes anything by itself
+- **jumps in 12 hours**: apps that grew by 700 MB or more within about 15 minutes and at least doubled,
+  with the time and "from → to". A jump is a reason to look, not proof of anything bad: opening a big
+  project does it too. This is not an antivirus
 - one warning notification when memory nears oomd's line (two readings in a row; at most every
-  10 minutes, whatever the number of monitors)
+  10 minutes, whatever the number of monitors); it names the apps that hold the most
 
 Keys: `Esc` close · `Enter`/`b` btop · `m` bar label · `r` refresh · `+`/`-` more/fewer apps · `Tab` next panel.
 
 ## Light on the system
 
 While the popup is closed the widget starts **no process**: it re-reads `/proc/meminfo` and the
-pressure file in place every 3 seconds, and the popup itself is not built until it first opens. `oomctl` runs once at start. While the popup is open,
+pressure file in place every 3 seconds. There are two exceptions: `apps.py` runs for the names in a
+warning, and for one short look every 5 minutes unless `watch` is off. What it saw is kept in
+`$XDG_RUNTIME_DIR/ismoil-memory/`, readable only by you, and is gone at logout. The popup itself is not built until it first opens. `oomctl` runs once at start. While the popup is open,
 `apps.py` reads `/proc` every 3 seconds (a few tens of milliseconds), and an opened app is looked
 into every 9 seconds.
 
@@ -56,8 +68,15 @@ into every 9 seconds.
 omarchy plugin add https://github.com/ismoil77/omarchy-memory --enable
 ```
 
-Update with `omarchy plugin update ismoil.memory`. Remove: `omarchy plugin remove ismoil.memory`,
-then delete its entry from `shell.json` if it is still there.
+Update with `omarchy plugin update ismoil.memory`.
+
+## Remove
+
+```sh
+omarchy plugin remove ismoil.memory
+```
+
+Then delete its entry from `~/.config/omarchy/shell.json` if it is still there. Nothing else is left on disk.
 
 ## Settings
 
@@ -67,6 +86,8 @@ On the widget entry in `~/.config/omarchy/shell.json`, or in the shell's bar set
 |---|---|---|
 | `display` | `free` | bar label: `free` (available), `used`, `percent`, `icon` |
 | `notify` | `true` | warn when memory nears oomd's line |
+| `watch` | `true` | look at the apps every 5 minutes and list sudden growths and what can be closed |
+| `ignored` | | apps never to suggest closing, separated by commas |
 | `language` | `auto` | `en`, `ru`, or the system locale |
 | `textSize` | `Normal` | `Normal`, `Large`, `Extra large` |
 | `animations` | `true` | |

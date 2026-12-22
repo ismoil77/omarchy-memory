@@ -222,3 +222,56 @@ test("fixedLabel gives every bar label one width", () => {
   assert.equal(M.fixedLabel("71%"), f + f + "71%")
   assert.equal(M.fixedLabel("…"), f + f + f + f + "…")
 })
+
+test("the warning names the heaviest apps, by swap when swap is the reason", () => {
+  const GB = 1024 * 1024
+  const apps = [{ name: "chrome", rssKb: 5 * GB, swapKb: 0 }, { name: "node", rssKb: GB, swapKb: 3 * GB }, { name: "bash", rssKb: 4096, swapKb: 0 }]
+  const titleOf = n => n === "chrome" ? "Google Chrome" : n
+  assert.equal(M.heaviest(en, apps, false, titleOf), "Google Chrome 5.0 GB, node 1.0 GB")
+  assert.equal(M.heaviest(ru, [apps[1], apps[0]], true, titleOf), "node 3,0 ГБ")
+  assert.equal(M.heaviest(en, null, false, titleOf), "", "no answer: the warning goes out without names")
+  assert.equal(M.sortedBySwap('{"by":"swap","apps":[]}'), true)
+  assert.equal(M.sortedBySwap('{"by":"rss","apps":[]}'), false)
+  assert.equal(M.sortedBySwap(""), false)
+})
+
+test("jumps: from and to, a new app, and since when it watches", () => {
+  const GB = 1024 * 1024
+  assert.equal(M.jumpText(ru, { from: 0.9 * GB, to: 2.4 * GB }), "922 МБ → 2,4 ГБ")
+  assert.equal(M.jumpText(en, { from: 0, to: 3.4 * GB }), "started, 3.4 GB")
+  assert.equal(M.parseWatch("x"), null)
+  assert.equal(M.parseWatch('{"since":5,"jumps":[{"name":"a","from":0,"to":9,"at":1},null]}').jumps.length, 1)
+  const now = 1_700_000_000
+  assert.match(M.watchHint(en, { since: now - 3600, jumps: [] }, now), /^watching since \d\d:\d\d$/)
+  assert.equal(M.watchHint(en, { since: now - 12 * 3600, jumps: [] }, now), "")
+})
+
+test("advice: the heaviest first, only real apps, nothing the user turned off", () => {
+  const w = M.parseWatch(JSON.stringify({ since: 1, jumps: [], idle: [
+    { name: "phpstorm", kb: 3565158, quiet: 1000, ids: ["1:1"] }, { name: "mysqld", kb: 9000000, quiet: 1000, ids: ["2:1"] },
+    { name: "quickshell", kb: 900000, quiet: 1000, ids: ["3:1"] }, { name: "telegram", kb: 700000, quiet: 1000, ids: ["4:1"] },
+    { name: "claude", kb: 900000, quiet: 1000, ids: ["7:1"] }, { name: "claude-desktop", kb: 900000, quiet: 1000, ids: ["7:2"] }, { name: "broken", kb: 700000, quiet: 1000 }],
+    tabs: [{ name: "chrome", kb: 4000000, count: 12, quiet: 1000, ids: ["5:1", "6:1"] }] }))
+  const entry = (n) => (n === "mysqld" ? null : { name: n.toUpperCase() })
+  const list = M.advice(w, ["telegram"], entry)
+  assert.deepEqual([...list].map((a) => a.key), ["tabs:chrome", "app:phpstorm"])
+  // A server: named by its project and port, whatever the desktop entries say; mostly in swap, and it says so.
+  const s = M.parseWatch(JSON.stringify({ jumps: [], servers: [
+    { name: "shop", run: "node/npm", port: 3013, kb: 1850000, swap: 1800000, quiet: 1000, ids: ["8:1", "9:1"] },
+    { name: "Gradle", run: "java", port: 0, kb: 900000, swap: 0, quiet: 1000, ids: ["10:1"] }, { name: "old", kb: 900000, ids: ["11:1"] }] }))
+  const servers = M.advice(s, [], () => null)
+  assert.deepEqual([...servers].map((a) => [a.key, a.run, M.adviceTitle(ru, a), M.adviceText(ru, a, 1000 + 3600)]), [
+    ["server:shop:8:1", "node/npm", "shop", "порт 3013 · молчит 1 ч · 1,8 ГБ"],
+    ["server:Gradle:10:1", "java", "Gradle", "молчит 1 ч · держит 879 МБ"]])
+  assert.equal(M.adviceText(ru, { kind: "app", quiet: 1000, kb: 1850000, swap: 1800000 }, 4600), "молчит 1 ч · 1,7 ГБ в swap")
+  assert.equal(M.advice(s, ["shop"], () => null).length, 1)
+  assert.equal(list[1].run, "phpstorm")
+  assert.equal(M.adviceText(ru, list[0], 1000 + 3 * 3600 + 60), "молчит 3 ч · держит 3,8 ГБ")
+  // One unit when both have the same; "МБ из ГБ" keeps both.
+  assert.deepEqual({ ...M.ofKb(ru, 5.8 * 1048576, 15.3 * 1048576) }, { used: "5,8", total: "15,3 ГБ" })
+  assert.deepEqual({ ...M.ofKb(ru, 300 * 1024, 15.3 * 1048576) }, { used: "300 МБ", total: "15,3 ГБ" })
+  assert.equal(M.adviceText(en, list[1], 1000 + 7199), "quiet for 1 h · holds 3.4 GB")
+  assert.equal(M.adviceKb(list), 7565158)
+  assert.deepEqual([...M.advice(null, [], entry)], [])
+  assert.deepEqual([...M.names(" a, b ,,")], ["a", "b"])
+})

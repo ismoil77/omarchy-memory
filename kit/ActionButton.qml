@@ -27,15 +27,15 @@ Rectangle {
 
   // Sizes come from measured text, never from the laid-out row: the label
   // elides to the button's width, so the width must not depend on the label.
-  readonly property real iconWidth: iconText !== "" ? iconMetrics.width + Style.space(6) : 0
+  readonly property real iconWidth: iconText !== "" ? Math.ceil(iconMetrics.advanceWidth) + Style.space(6) : 0
   readonly property real pad: Style.space(compact ? 14 : 20)
   readonly property real labelWidth: {
-    var w = labelMetrics.width
+    var w = labelMetrics.advanceWidth
     for (var i = 0; i < sampleRepeater.count; i++) {
       var m = sampleRepeater.itemAt(i)
       if (m) w = Math.max(w, m.advance)
     }
-    return w
+    return Math.ceil(w)
   }
   implicitWidth: iconWidth + labelWidth + pad
   implicitHeight: Math.max(labelMetrics.height, iconMetrics.height) + Style.space(compact ? 4 : 12)
@@ -47,7 +47,7 @@ Rectangle {
     model: action.sizeSamples
     delegate: Item {
       required property var modelData
-      readonly property real advance: sampleMetrics.width
+      readonly property real advance: sampleMetrics.advanceWidth
       visible: false
       TextMetrics { id: sampleMetrics; text: String(modelData); font.family: action.look.fontFamily; font.pixelSize: action.look.small; font.bold: true; font.features: { "tnum": 1 } }
     }
@@ -86,7 +86,7 @@ Rectangle {
       font.bold: true
       font.features: { "tnum": 1 }
       elide: Text.ElideRight
-      width: Math.max(0, Math.min(labelMetrics.width + 1, action.width - action.pad - action.iconWidth))
+      width: Math.max(0, Math.min(Math.ceil(labelMetrics.advanceWidth), action.width - action.pad - action.iconWidth))
     }
   }
 

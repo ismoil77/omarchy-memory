@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "kit" as Kit
 import "Model.js" as Model
@@ -14,7 +15,8 @@ import "kit/I18n.js" as I18n
 // one to see what is inside it, stop it in two clicks.
 //
 // Cost while closed: a few kernel files re-read every `interval` seconds, no
-// process is started. While open: apps.py every 3 s, breakdown.sh for an
+// process stays (a warning runs apps.py once, for the names; "watch" is one
+// short look at the apps every 5 minutes, off with `watch: false`). While open: apps.py every 3 s, breakdown.sh for an
 // opened row every 9 s.
 //
 //   left click   - open/close the popup
@@ -75,14 +77,21 @@ Panel {
   property var pressureHistory: []
 
   property var apps: []
+  // Swap is the problem now: the list is asked for by swap. `appsBySwap` is
+  // what the rows on screen are sorted by.
+  readonly property bool wantSwap: mood.why === "whySwap"
+  property bool appsBySwap: false
   property bool appsHovered: false
   // Rows do not change places under the pointer, while one is open or a stop waits for a click.
   readonly property bool appsFrozen: appsHovered || expanded !== "" || Object.keys(killStates).length > 0
   // Installed apps as plain objects, for names and icons: built with the
   // popup (not at shell start), rebuilt when they change.
-  readonly property var desktopApps: !panel.loadedContent ? [] : Array.prototype.map.call(DesktopEntries.applications.values, function(e) {
-    return { id: e.id, name: e.name, icon: e.icon, wmClass: e.startupClass, exec: e.command && e.command.length ? e.command[0] : "", cmd: e.command ? e.command.join(" ") : "" }
-  })
+  readonly property var desktopApps: panel.loadedContent ? readDesktopApps() : []
+  function readDesktopApps() {
+    return Array.prototype.map.call(DesktopEntries.applications.values, function(e) {
+      return { id: e.id, name: e.name, icon: e.icon, wmClass: e.startupClass, exec: e.command && e.command.length ? e.command[0] : "", cmd: e.command ? e.command.join(" ") : "" }
+    })
+  }
   // name -> entry, so a row is matched once, not at every reading.
   readonly property var entryCache: { desktopApps; return ({}) }
   function entryFor(name) {
@@ -125,8 +134,8 @@ Panel {
     themeColors: themePalette.colors
   }
   // The bar tints with the theme's own yellow/red, not the popup-adjusted ones.
-  readonly property color levelBase: mood.level === "danger" ? skin.themed("red", Color.urgent)
-                                   : mood.level === "tight" ? skin.themed("yellow", "#d0a215") : Color.accent
+  readonly property color levelBase: mood.level === "danger" ? skin.themed("red", Commons.Color.urgent)
+                                   : mood.level === "tight" ? skin.themed("yellow", "#d0a215") : Commons.Color.accent
 
   TextMetrics { id: sizeMetrics; font.family: skin.fontFamily; font.pixelSize: skin.small; text: "00,0 " + root.tr("unitGB") }
 
@@ -191,15 +200,36 @@ Panel {
   // and a lock folder lets only one of them speak.
   function checkNotify() {
     dangerStreak = mood.level === "danger" ? dangerStreak + 1 : 0
-    if (!notifyOn || dangerStreak !== 2 || notifyProc.running) return
+    if (!notifyOn || dangerStreak !== 2 || notifyProc.running || heaviestProc.running) return
+    // Who holds the most, for the text. Short of memory python may take long
+    // to start: after 3 seconds the warning goes out without names.
+    heaviestProc.why = mood.why
+    heaviestProc.command = ["timeout", "3", "python3", "-I", appsScript, "6"].concat(wantSwap ? ["swap"] : [])
+    heaviestProc.running = true
+  }
+
+  function warn(why, raw) {
+    var bySwap = Model.sortedBySwap(raw)
+    var entries = readDesktopApps()
+    var names = Model.heaviest(cfg, Model.parseApps(raw), bySwap, function(name) {
+      var e = Model.matchApp(name, entries)
+      return e && e.name ? e.name : name
+    })
+    var body = tr("notifyBody", { why: tr(why) }) + (names === "" ? "" : "\n" + tr(bySwap ? "notifyTopSwap" : "notifyTop", { apps: names }))
     notifyProc.command = ["sh", "-c",
       'd="${XDG_RUNTIME_DIR:-/tmp}/ismoil-memory-warned"; find "$d" -maxdepth 0 -mmin +10 -exec rmdir {} \\; 2>/dev/null; ' +
-      'mkdir "$d" 2>/dev/null || exit 0; exec notify-send -u critical -a "$1" -i dialog-warning "$2" "$3"',
-      "sh", tr("title"), tr("notifyTitle"), tr("notifyBody", { why: tr(mood.why) })]
+      'mkdir "$d" 2>/dev/null || exit 0; exec notify-send -u critical -a "$1" -i dialog-warning -- "$2" "$3"',
+      "sh", tr("title"), tr("notifyTitle"), body.replace(/&/g, "&amp;").replace(/</g, "&lt;")]
     notifyProc.running = true
   }
 
   Process { id: notifyProc }
+
+  Process {
+    id: heaviestProc
+    property string why: ""
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.warn(heaviestProc.why, text) }
+  }
 
   // systemd-oomd's kill lines, once: they change only when its config does.
   Process {
@@ -212,7 +242,7 @@ Panel {
   // ---------- apps (popup only) ----------
   function refreshApps() {
     if (!appsProc.running) {
-      appsProc.command = ["python3", "-I", appsScript, String(topCount)]
+      appsProc.command = ["python3", "-I", appsScript, String(topCount)].concat(wantSwap ? ["swap"] : [])
       appsProc.running = true
     }
   }
@@ -226,6 +256,7 @@ Panel {
       breakdown = []
       subArmed = ""
     }
+    appsBySwap = Model.sortedBySwap(raw)
     apps = appsFrozen ? Model.keepOrder(apps, next) : next
     var now = Date.now()
     var map = {}
@@ -237,6 +268,57 @@ Panel {
   Process {
     id: appsProc
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.applyApps(text) }
+  }
+
+  // Sudden growths of the last 12 hours: one short look every 5 minutes,
+  // shared by all bars. While the popup is open the list stays as it opened.
+  readonly property bool watchOn: setting("watch", true) !== false
+  property var watched: null
+  Process {
+    id: watchProc
+    command: ["python3", "-I", root.appsScript, "watch"]
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.watched = Model.parseWatch(text) || root.watched }
+  }
+  Timer {
+    interval: 300000
+    running: root.watchOn && !root.opened
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: watchProc.running = true
+  }
+
+  // ---------- advice: what sits quiet and can be closed ----------
+  readonly property var ignored: Model.names(setting("ignored", ""))
+  readonly property var advice: watchOn ? Model.advice(watched, ignored, entryFor) : []
+  // The one advice in hand: { key, phase: "armed" | "closing" | "stuck", ids }. The ids are
+  // those shown when the button was pressed, whatever a later look finds.
+  property var advised: null
+
+  function armAdvice(a) { advised = { key: a.key, phase: "armed", ids: a.ids } }
+
+  function closeAdvised(a) {
+    if (adviceProc.running || !advised || advised.key !== a.key || advised.phase !== "armed") return
+    advised = { key: a.key, phase: "closing", ids: advised.ids }
+    adviceProc.command = ["python3", killScript, a.run, "TERM"].concat(advised.ids)
+    adviceProc.running = true
+  }
+
+  function neverAdvise(name) {
+    advised = null
+    if (ignored.indexOf(name) < 0) saveSettings({ ignored: ignored.concat([name]).join(", ") })
+  }
+
+  Process { id: adviceProc; onExited: adviceCheck.restart() }
+
+  // Time to leave politely, then one more look: gone means it is no longer in the list.
+  Timer {
+    id: adviceCheck
+    interval: 3000
+    onTriggered: {
+      if (root.advised && root.advised.phase === "closing") root.advised = Object.assign({}, root.advised, { phase: "stuck" })
+      watchProc.running = true
+      root.refreshApps()
+    }
   }
 
   function refreshBreakdown() {
@@ -281,6 +363,7 @@ Panel {
 
   // Esc first drops a pending confirm, then closes the popup.
   function escapePressed() {
+    if (advised && advised.phase === "armed") { advised = null; return }
     if (subArmed !== "") { subArmed = ""; return }
     var next = {}
     var dropped = false
@@ -410,10 +493,13 @@ Panel {
   onOpenedChanged: {
     if (opened) {
       poll()
+      // What was quiet five minutes ago may be in use by now.
+      if (watchOn) watchProc.running = true
     } else {
       expanded = ""
       breakdown = []
       subArmed = ""
+      advised = null
     }
   }
 
@@ -562,6 +648,118 @@ Panel {
               }
             }
 
+            // ---------- Advice: what sits quiet, one button each ----------
+            Kit.Section {
+              id: adviceCard
+              visible: root.watchOn && root.watched !== null
+              width: parent.width
+              look: skin
+              caption: root.tr("sectionAdvice")
+              hint: root.advice.length > 1 ? root.tr("adviceTotal", { n: root.kb(Model.adviceKb(root.advice)) }) : ""
+              spacing: Style.space(6)
+
+              Text {
+                visible: root.advice.length === 0
+                width: parent.width
+                textFormat: Text.PlainText
+                text: root.watched && Date.now() / 1000 - root.watched.since < 3900 ? root.tr("adviceNoneYet") : root.tr("adviceNone")
+                color: skin.dim
+                font.family: skin.fontFamily
+                font.pixelSize: skin.small
+                elide: Text.ElideRight
+              }
+
+              Repeater {
+                model: root.advice
+
+                delegate: Item {
+                  id: tip
+                  required property var modelData
+                  readonly property string phase: root.advised && root.advised.key === modelData.key ? root.advised.phase : ""
+                  readonly property bool server: modelData.kind === "server"
+                  readonly property var entry: server ? null : root.entryFor(modelData.name)
+                  width: adviceCard.width - adviceCard.padding * 2
+                  // Two lines of text and the buttons: the same height in every phase.
+                  implicitHeight: Math.max(tipIcon.height, tipText.implicitHeight, closeButton.implicitHeight) + Style.space(6)
+
+                  Kit.AppIcon {
+                    id: tipIcon
+                    look: skin
+                    size: Math.round(skin.small * 2.6)
+                    name: tip.modelData.title
+                    source: tip.server ? "" : Quickshell.iconPath(tip.entry && tip.entry.icon ? tip.entry.icon : tip.modelData.name, true)
+                    anchors.verticalCenter: parent.verticalCenter
+                  }
+
+                  Column {
+                    id: tipText
+                    anchors.left: tipIcon.right
+                    anchors.leftMargin: Style.space(10)
+                    anchors.right: tipButtons.left
+                    anchors.rightMargin: Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Text {
+                      width: parent.width
+                      textFormat: Text.PlainText
+                      text: Model.adviceTitle(root.cfg, tip.modelData)
+                      color: skin.ink
+                      font.family: skin.fontFamily
+                      font.pixelSize: skin.body
+                      font.bold: true
+                      elide: tip.server ? Text.ElideMiddle : Text.ElideRight  // copies of a project differ at the end
+                    }
+                    Text {
+                      width: parent.width
+                      textFormat: Text.PlainText
+                      text: tip.phase === "armed" ? root.tr(tip.modelData.kind === "tabs" ? "adviceSureTabs" : tip.server ? "adviceSureServer" : "adviceSureApp")
+                          : tip.phase === "closing" ? root.tr("adviceClosing")
+                          : tip.phase === "stuck" ? root.tr("adviceStuck")
+                          : Model.adviceText(root.cfg, tip.modelData, Date.now() / 1000)
+                      color: tip.phase === "armed" || tip.phase === "stuck" ? skin.warnText : skin.dim
+                      font.family: skin.fontFamily
+                      font.pixelSize: skin.small
+                      font.features: { "tnum": 1 }
+                      elide: Text.ElideRight
+                    }
+                  }
+
+                  Row {
+                    id: tipButtons
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(6)
+
+                    Kit.ActionButton {
+                      visible: tip.phase === "" || tip.phase === "stuck"
+                      look: skin
+                      compact: true
+                      text: root.tr("adviceNever")
+                      onClicked: root.neverAdvise(tip.modelData.name)
+                    }
+                    Kit.ActionButton {
+                      visible: tip.phase === "armed"
+                      look: skin
+                      compact: true
+                      text: root.tr("cancel")
+                      onClicked: root.advised = null
+                    }
+                    Kit.ActionButton {
+                      id: closeButton
+                      visible: tip.phase !== "closing"
+                      look: skin
+                      compact: true
+                      primary: tip.phase !== "armed"
+                      danger: tip.phase === "armed"
+                      sizeSamples: [root.tr("adviceClose"), root.tr("adviceUnload")]
+                      text: root.tr(tip.modelData.kind === "tabs" ? "adviceUnload" : "adviceClose")
+                      onClicked: tip.phase === "armed" ? root.closeAdvised(tip.modelData) : root.armAdvice(tip.modelData)
+                    }
+                  }
+                }
+              }
+            }
+
             // ---------- Last 10 minutes, and what RAM is made of now ----------
             Kit.Section {
               width: parent.width
@@ -593,16 +791,22 @@ Panel {
                 { value: root.mem.freeKb, color: skin.track, label: root.tr("partFree"), text: Model.shortKb(root.mem.freeKb) }
               ].filter(function(s) { return s.value > 0 })
             }
+
+            Kit.InfoPair {
+              visible: root.zram !== null && root.zram.origKb > 0
+              look: skin
+              label: root.tr("tileZram") + (root.zram ? " · " + root.tr("tileZramDetail", { orig: root.kb(root.zram.origKb), used: root.kb(root.zram.usedKb) }) : "")
+              value: Model.ratioText(root.cfg, root.zram)
+            }
             }
 
-            // ---------- Pressure · swap · zram · cache ----------
+            // ---------- Pressure · swap (the cache and zram are in the card above) ----------
             Kit.TileRow {
               width: parent.width
 
               Kit.Tile {
                 look: skin
                 caption: root.tr("tilePressure")
-                detailLines: 2
                 value: root.pressure ? Model.pressureText(root.pressure.full) : "—"
                 fraction: root.pressure ? Math.min(1, root.pressure.full / (root.pressureLimit * 1.25)) : 0
                 mark: 0.8
@@ -613,8 +817,8 @@ Panel {
 
               Kit.Tile {
                 look: skin
+                readonly property var swapText: Model.ofKb(root.cfg, root.mem.swapUsedKb, root.mem.swapTotalKb)
                 caption: root.tr("tileSwap")
-                detailLines: 2
                 // Swap traffic beside the caption: fixed-width figures, so it does not jump.
                 aside: root.mem.swapTotalKb > 0 && root.rate.inKb + root.rate.outKb >= 64
                        ? root.tr("tileSwapRate", { in: Model.fixedKb(root.rate.inKb), out: Model.fixedKb(root.rate.outKb) }) : ""
@@ -623,33 +827,35 @@ Panel {
                 mark: root.oom ? root.oom.swapLimit : -1
                 fill: skin.levelFill(root.mood.why === "whySwap" ? root.kitLevel : "good")
                 detail: root.mem.swapTotalKb <= 0 ? ""
-                      : (root.oom ? root.tr("tileSwapKill", { used: root.kb(root.mem.swapUsedKb), total: root.kb(root.mem.swapTotalKb), limit: Model.percent(root.oom.swapLimit) })
-                                  : root.tr("tileSwapPlain", { used: root.kb(root.mem.swapUsedKb), total: root.kb(root.mem.swapTotalKb) }))
+                      : (root.oom ? root.tr("tileSwapKill", { used: swapText.used, total: swapText.total, limit: Model.percent(root.oom.swapLimit) })
+                                  : root.tr("tileSwapPlain", swapText))
 
               }
 
             }
 
-            Kit.TileRow {
+            // ---------- Who grew suddenly ----------
+            Kit.Section {
+              id: jumpsCard
+              visible: root.watchOn && root.watched !== null && root.watched.jumps.length > 0
               width: parent.width
+              look: skin
+              caption: root.tr("sectionJumps")
+              hint: Model.watchHint(root.cfg, root.watched, Date.now() / 1000)
+              TextMetrics { id: jumpMetrics; font.family: skin.fontFamily; font.pixelSize: skin.small; text: "000,0 " + root.tr("unitMB") + " → 000,0 " + root.tr("unitGB") }
 
-              Kit.Tile {
-                visible: root.zram !== null && root.zram.origKb > 0
-                look: skin
-                caption: root.tr("tileZram")
-                detailLines: 2
-                value: Model.ratioText(root.cfg, root.zram)
-                detail: root.zram ? root.tr("tileZramDetail", { orig: root.kb(root.zram.origKb), used: root.kb(root.zram.usedKb) }) : ""
-              }
-
-              Kit.Tile {
-                look: skin
-                caption: root.tr("tileCache")
-                detailLines: 2
-                value: root.kb(root.mem.cacheKb)
-                detail: root.freeState === "freeing" ? root.tr("freeing")
-                      : root.freeState === "done" ? (root.freedKb >= 1024 ? root.tr("freed", { n: root.kb(root.freedKb) }) : root.tr("freedNone"))
-                      : root.tr("tileCacheDetail")
+              Repeater {
+                model: root.watched ? root.watched.jumps : []
+                delegate: Kit.StatRow {
+                  required property var modelData
+                  readonly property var entry: root.entryFor(modelData.name)
+                  width: jumpsCard.width - jumpsCard.padding * 2
+                  look: skin
+                  name: entry && entry.name ? entry.name : modelData.name
+                  note: Model.clock(modelData.at)
+                  cells: [Model.jumpText(root.cfg, modelData)]
+                  cellWidths: [jumpMetrics.width]
+                }
               }
             }
 
@@ -658,7 +864,7 @@ Panel {
               id: appsCard
               width: parent.width
               look: skin
-              caption: root.tr("sectionApps")
+              caption: root.tr(root.appsBySwap ? "sectionAppsSwap" : "sectionApps")
               spacing: Style.space(2)
               trailing: [
                 Repeater {
@@ -766,7 +972,8 @@ Panel {
                         textFormat: Text.PlainText
                         text: [appRow.title.toLowerCase() !== appRow.modelData.name.toLowerCase() ? appRow.modelData.name : "",
                                appItem.growing ? root.tr("growing") : "",
-                               appRow.modelData.swapKb >= 50 * 1024 ? root.tr("inSwap", { n: root.kb(appRow.modelData.swapKb) }) : ""]
+                               root.appsBySwap ? root.tr("inRam", { n: root.kb(appRow.modelData.rssKb) })
+                               : appRow.modelData.swapKb >= 50 * 1024 ? root.tr("inSwap", { n: root.kb(appRow.modelData.swapKb) }) : ""]
                               .filter(function(t) { return t !== "" }).join(" · ")
                         color: appItem.growing ? skin.warnText : skin.dim
                         font.family: skin.fontFamily
@@ -803,7 +1010,7 @@ Panel {
                           horizontalAlignment: Text.AlignRight
                           verticalAlignment: Text.AlignVCenter
                           textFormat: Text.PlainText
-                          text: root.kb(appRow.modelData.rssKb)
+                          text: root.kb(root.appsBySwap ? appRow.modelData.swapKb : appRow.modelData.rssKb)
                           color: skin.ink
                           font.family: skin.fontFamily
                           font.pixelSize: skin.small
@@ -977,7 +1184,11 @@ Panel {
                 enabled: root.freeState === ""
                 look: skin
                 iconText: "󰃢"
-                text: root.freeState === "freeing" ? root.tr("freeing") : root.tr("freeCache")
+                // What came of it is said on the button itself; its width never changes.
+                sizeSamples: [root.tr("freeCache"), root.tr("freeing"), root.tr("freedNone"), root.tr("freed", { n: root.kb(1048576000) })]
+                text: root.freeState === "freeing" ? root.tr("freeing")
+                    : root.freeState === "done" ? (root.freedKb >= 1024 ? root.tr("freed", { n: root.kb(root.freedKb) }) : root.tr("freedNone"))
+                    : root.tr("freeCache")
                 primary: true
                 onClicked: root.freeCache()
               }
