@@ -261,8 +261,9 @@ test("advice: the heaviest first, only real apps, nothing the user turned off", 
     { name: "Gradle", run: "java", port: 0, kb: 900000, swap: 0, quiet: 1000, ids: ["10:1"] }, { name: "old", kb: 900000, ids: ["11:1"] }] }))
   const servers = M.advice(s, [], () => null)
   assert.deepEqual([...servers].map((a) => [a.key, a.run, M.adviceTitle(ru, a), M.adviceText(ru, a, 1000 + 3600)]), [
-    ["server:shop:8:1", "node/npm", "Сервер shop, порт 3013", "молчит 1 ч · 1,7 ГБ в swap"],
+    ["server:shop:8:1", "node/npm", "shop", "порт 3013 · молчит 1 ч · 1,8 ГБ"],
     ["server:Gradle:10:1", "java", "Gradle", "молчит 1 ч · держит 879 МБ"]])
+  assert.equal(M.adviceText(ru, { kind: "app", quiet: 1000, kb: 1850000, swap: 1800000 }, 4600), "молчит 1 ч · 1,7 ГБ в swap")
   assert.equal(M.advice(s, ["shop"], () => null).length, 1)
   assert.equal(list[1].run, "phpstorm")
   assert.equal(M.adviceText(ru, list[0], 1000 + 3 * 3600 + 60), "молчит 3 ч · держит 3,8 ГБ")

@@ -707,7 +707,7 @@ Panel {
                       font.family: skin.fontFamily
                       font.pixelSize: skin.body
                       font.bold: true
-                      elide: Text.ElideRight
+                      elide: tip.server ? Text.ElideMiddle : Text.ElideRight  // copies of a project differ at the end
                     }
                     Text {
                       width: parent.width

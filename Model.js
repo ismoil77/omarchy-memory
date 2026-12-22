@@ -373,16 +373,14 @@ function names(text) {
   return String(text || "").split(",").map(function(t) { return t.trim() }).filter(function(t) { return t !== "" })
 }
 
-function adviceTitle(cfg, a) {
-  if (a.kind === "tabs") return tr(cfg, "adviceTabs", { app: a.title })
-  return a.kind === "server" && a.port > 0 ? tr(cfg, "adviceServer", { name: a.title, port: a.port }) : a.title
-}
+function adviceTitle(cfg, a) { return a.kind === "tabs" ? tr(cfg, "adviceTabs", { app: a.title }) : a.title }
 
-// "quiet for 3 h · holds 3.4 GB"; mostly in swap: "quiet for 3 h · 1.8 GB in swap". Whole hours, rounded down: never more than it was.
+// "quiet for 3 h · holds 3.4 GB"; mostly in swap: "quiet for 3 h · 1.8 GB in swap".
+// A server: "port 3013 · quiet for 3 h · 1.8 GB". Whole hours, rounded down: never more than it was.
 function adviceText(cfg, a, now) {
-  var parts = [tr(cfg, "adviceQuiet", { n: Math.max(1, Math.floor((now - a.quiet) / 3600)) }), a.swap * 2 >= a.kb
-    ? tr(cfg, "adviceInSwap", { n: formatKb(cfg, a.swap) }) : tr(cfg, "adviceHolds", { n: formatKb(cfg, a.kb) })]
-  return parts.join(" · ")
+  var quiet = tr(cfg, "adviceQuiet", { n: Math.max(1, Math.floor((now - a.quiet) / 3600)) })
+  if (a.kind === "server" && a.port > 0) return [tr(cfg, "advicePort", { n: a.port }), quiet, formatKb(cfg, a.kb)].join(" · ")
+  return quiet + " · " + (a.swap * 2 >= a.kb ? tr(cfg, "adviceInSwap", { n: formatKb(cfg, a.swap) }) : tr(cfg, "adviceHolds", { n: formatKb(cfg, a.kb) }))
 }
 
 function clock(unix) {
