@@ -222,3 +222,15 @@ test("fixedLabel gives every bar label one width", () => {
   assert.equal(M.fixedLabel("71%"), f + f + "71%")
   assert.equal(M.fixedLabel("…"), f + f + f + f + "…")
 })
+
+test("the warning names the heaviest apps, by swap when swap is the reason", () => {
+  const GB = 1024 * 1024
+  const apps = [{ name: "chrome", rssKb: 5 * GB, swapKb: 0 }, { name: "node", rssKb: GB, swapKb: 3 * GB }, { name: "bash", rssKb: 4096, swapKb: 0 }]
+  const titleOf = n => n === "chrome" ? "Google Chrome" : n
+  assert.equal(M.heaviest(en, apps, false, titleOf), "Google Chrome 5.0 GB, node 1.0 GB")
+  assert.equal(M.heaviest(ru, [apps[1], apps[0]], true, titleOf), "node 3,0 ГБ")
+  assert.equal(M.heaviest(en, null, false, titleOf), "", "no answer: the warning goes out without names")
+  assert.equal(M.sortedBySwap('{"by":"swap","apps":[]}'), true)
+  assert.equal(M.sortedBySwap('{"by":"rss","apps":[]}'), false)
+  assert.equal(M.sortedBySwap(""), false)
+})

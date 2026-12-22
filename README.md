@@ -32,21 +32,21 @@ percent → icon only), middle click opens btop.
 - **apps** holding the most memory (PSS: memory shared between an app's processes is counted once),
   with their icon, the memory each keeps **in swap**, and
   **↑ growing** when one grows by 30 MB a minute. Rows keep their places while the pointer is over
-  the list.
+  the list. When swap is what runs out, the list is sorted by swap instead, and the caption says so
   - **open an app** to see what is inside it: browser tabs, extensions, GPU process; for node, php,
     python and the like one line per script and project folder
   - **stop** an app or one line inside it: hover, **Stop**, confirm. If it is still running ~3 s
     later the row offers **Force** (SIGKILL). The kernel decides what may be stopped:
     `Not allowed · system (root)`.
 - one warning notification when memory nears oomd's line (two readings in a row; at most every
-  10 minutes, whatever the number of monitors)
+  10 minutes, whatever the number of monitors); it names the apps that hold the most
 
 Keys: `Esc` close · `Enter`/`b` btop · `m` bar label · `r` refresh · `+`/`-` more/fewer apps · `Tab` next panel.
 
 ## Light on the system
 
 While the popup is closed the widget starts **no process**: it re-reads `/proc/meminfo` and the
-pressure file in place every 3 seconds, and the popup itself is not built until it first opens. `oomctl` runs once at start. While the popup is open,
+pressure file in place every 3 seconds (`apps.py` runs once more only for the names in a warning), and the popup itself is not built until it first opens. `oomctl` runs once at start. While the popup is open,
 `apps.py` reads `/proc` every 3 seconds (a few tens of milliseconds), and an opened app is looked
 into every 9 seconds.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.0
+
+- When swap is what runs out, the app list is sorted by swap: the app that sits there is on top even if it holds little RAM. The caption says so.
+- The warning names the heaviest apps, so you know what to close.
+
 ## 2.3.9
 
 - Kit 2.8.2: the big figure no longer touches the switch beside the name.

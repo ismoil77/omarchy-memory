@@ -14,7 +14,7 @@ import "kit/I18n.js" as I18n
 // one to see what is inside it, stop it in two clicks.
 //
 // Cost while closed: a few kernel files re-read every `interval` seconds, no
-// process is started. While open: apps.py every 3 s, breakdown.sh for an
+// process is started (a warning runs apps.py once, for the names). While open: apps.py every 3 s, breakdown.sh for an
 // opened row every 9 s.
 //
 //   left click   - open/close the popup
@@ -75,14 +75,21 @@ Panel {
   property var pressureHistory: []
 
   property var apps: []
+  // Swap is the problem now: the list is asked for by swap. `appsBySwap` is
+  // what the rows on screen are sorted by.
+  readonly property bool wantSwap: mood.why === "whySwap"
+  property bool appsBySwap: false
   property bool appsHovered: false
   // Rows do not change places under the pointer, while one is open or a stop waits for a click.
   readonly property bool appsFrozen: appsHovered || expanded !== "" || Object.keys(killStates).length > 0
   // Installed apps as plain objects, for names and icons: built with the
   // popup (not at shell start), rebuilt when they change.
-  readonly property var desktopApps: !panel.loadedContent ? [] : Array.prototype.map.call(DesktopEntries.applications.values, function(e) {
-    return { id: e.id, name: e.name, icon: e.icon, wmClass: e.startupClass, exec: e.command && e.command.length ? e.command[0] : "", cmd: e.command ? e.command.join(" ") : "" }
-  })
+  readonly property var desktopApps: panel.loadedContent ? readDesktopApps() : []
+  function readDesktopApps() {
+    return Array.prototype.map.call(DesktopEntries.applications.values, function(e) {
+      return { id: e.id, name: e.name, icon: e.icon, wmClass: e.startupClass, exec: e.command && e.command.length ? e.command[0] : "", cmd: e.command ? e.command.join(" ") : "" }
+    })
+  }
   // name -> entry, so a row is matched once, not at every reading.
   readonly property var entryCache: { desktopApps; return ({}) }
   function entryFor(name) {
@@ -191,15 +198,36 @@ Panel {
   // and a lock folder lets only one of them speak.
   function checkNotify() {
     dangerStreak = mood.level === "danger" ? dangerStreak + 1 : 0
-    if (!notifyOn || dangerStreak !== 2 || notifyProc.running) return
+    if (!notifyOn || dangerStreak !== 2 || notifyProc.running || heaviestProc.running) return
+    // Who holds the most, for the text. Short of memory python may take long
+    // to start: after 3 seconds the warning goes out without names.
+    heaviestProc.why = mood.why
+    heaviestProc.command = ["timeout", "3", "python3", "-I", appsScript, "6"].concat(wantSwap ? ["swap"] : [])
+    heaviestProc.running = true
+  }
+
+  function warn(why, raw) {
+    var bySwap = Model.sortedBySwap(raw)
+    var entries = readDesktopApps()
+    var names = Model.heaviest(cfg, Model.parseApps(raw), bySwap, function(name) {
+      var e = Model.matchApp(name, entries)
+      return e && e.name ? e.name : name
+    })
+    var body = tr("notifyBody", { why: tr(why) }) + (names === "" ? "" : "\n" + tr(bySwap ? "notifyTopSwap" : "notifyTop", { apps: names }))
     notifyProc.command = ["sh", "-c",
       'd="${XDG_RUNTIME_DIR:-/tmp}/ismoil-memory-warned"; find "$d" -maxdepth 0 -mmin +10 -exec rmdir {} \\; 2>/dev/null; ' +
-      'mkdir "$d" 2>/dev/null || exit 0; exec notify-send -u critical -a "$1" -i dialog-warning "$2" "$3"',
-      "sh", tr("title"), tr("notifyTitle"), tr("notifyBody", { why: tr(mood.why) })]
+      'mkdir "$d" 2>/dev/null || exit 0; exec notify-send -u critical -a "$1" -i dialog-warning -- "$2" "$3"',
+      "sh", tr("title"), tr("notifyTitle"), body.replace(/&/g, "&amp;").replace(/</g, "&lt;")]
     notifyProc.running = true
   }
 
   Process { id: notifyProc }
+
+  Process {
+    id: heaviestProc
+    property string why: ""
+    stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.warn(heaviestProc.why, text) }
+  }
 
   // systemd-oomd's kill lines, once: they change only when its config does.
   Process {
@@ -212,7 +240,7 @@ Panel {
   // ---------- apps (popup only) ----------
   function refreshApps() {
     if (!appsProc.running) {
-      appsProc.command = ["python3", "-I", appsScript, String(topCount)]
+      appsProc.command = ["python3", "-I", appsScript, String(topCount)].concat(wantSwap ? ["swap"] : [])
       appsProc.running = true
     }
   }
@@ -226,6 +254,7 @@ Panel {
       breakdown = []
       subArmed = ""
     }
+    appsBySwap = Model.sortedBySwap(raw)
     apps = appsFrozen ? Model.keepOrder(apps, next) : next
     var now = Date.now()
     var map = {}
@@ -658,7 +687,7 @@ Panel {
               id: appsCard
               width: parent.width
               look: skin
-              caption: root.tr("sectionApps")
+              caption: root.tr(root.appsBySwap ? "sectionAppsSwap" : "sectionApps")
               spacing: Style.space(2)
               trailing: [
                 Repeater {
@@ -766,7 +795,8 @@ Panel {
                         textFormat: Text.PlainText
                         text: [appRow.title.toLowerCase() !== appRow.modelData.name.toLowerCase() ? appRow.modelData.name : "",
                                appItem.growing ? root.tr("growing") : "",
-                               appRow.modelData.swapKb >= 50 * 1024 ? root.tr("inSwap", { n: root.kb(appRow.modelData.swapKb) }) : ""]
+                               root.appsBySwap ? root.tr("inRam", { n: root.kb(appRow.modelData.rssKb) })
+                               : appRow.modelData.swapKb >= 50 * 1024 ? root.tr("inSwap", { n: root.kb(appRow.modelData.swapKb) }) : ""]
                               .filter(function(t) { return t !== "" }).join(" · ")
                         color: appItem.growing ? skin.warnText : skin.dim
                         font.family: skin.fontFamily
@@ -803,7 +833,7 @@ Panel {
                           horizontalAlignment: Text.AlignRight
                           verticalAlignment: Text.AlignVCenter
                           textFormat: Text.PlainText
-                          text: root.kb(appRow.modelData.rssKb)
+                          text: root.kb(root.appsBySwap ? appRow.modelData.swapKb : appRow.modelData.rssKb)
                           color: skin.ink
                           font.family: skin.fontFamily
                           font.pixelSize: skin.small

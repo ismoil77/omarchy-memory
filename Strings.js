@@ -48,10 +48,12 @@ var en = {
   noSwap: "no swap",
 
   sectionApps: "Apps",
+  sectionAppsSwap: "Apps · most in swap",
   sectionBar: "On the bar",
   collecting: "Collecting…",
   growing: "↑ growing",
   inSwap: "+{n} in swap",
+  inRam: "{n} in RAM",
   lookingInside: "Looking inside…",
 
   stop: "Stop",
@@ -78,6 +80,8 @@ var en = {
 
   notifyTitle: "Memory is running out",
   notifyBody: "{why}. oomd may stop an app soon: close something you do not need.",
+  notifyTop: "Most memory: {apps}.",
+  notifyTopSwap: "Most swap: {apps}.",
 
   unitGB: "GB",
   unitMB: "MB",
@@ -128,10 +132,12 @@ var ru = {
   noSwap: "swap нет",
 
   sectionApps: "Приложения",
+  sectionAppsSwap: "Приложения · больше всего в swap",
   sectionBar: "На панели",
   collecting: "Собираю…",
   growing: "↑ растёт",
   inSwap: "+{n} в swap",
+  inRam: "{n} в памяти",
   lookingInside: "Смотрю внутрь…",
 
   stop: "Стоп",
@@ -158,6 +164,8 @@ var ru = {
 
   notifyTitle: "Память заканчивается",
   notifyBody: "{why}. Скоро oomd может закрыть приложение: закрой что-нибудь лишнее.",
+  notifyTop: "Больше всего памяти: {apps}.",
+  notifyTopSwap: "Больше всего в swap: {apps}.",
 
   unitGB: "ГБ",
   unitMB: "МБ",

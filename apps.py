@@ -5,7 +5,7 @@ Processes are grouped by the basename of argv[0], the same rule breakdown.sh
 uses.
 Prints one JSON object, no human words:
 
-  {"apps": [{"name", "rss", "swap", "count", "ids"}]}   kB, largest first
+  {"by": "rss" | "swap", "apps": [{"name", "rss", "swap", "count", "ids"}]}   kB, largest first
 
 "rss" is the memory a row holds: PSS (smaps_rollup) where the process can be
 read, so pages that Chrome's or Electron's processes share are counted once
@@ -17,11 +17,12 @@ acts on these pairs, never on the name. The name, the memory and the start time
 of a process are read through one open /proc/PID directory (see snapshot), so
 a pair never carries the start time of another process than the one counted.
 
-  apps.py [TOP]      TOP rows (default 10, at most 50)
+  apps.py [TOP] [swap]   TOP rows (default 10, at most 50); "swap": the
+                         rows holding the most swap first, instead of memory
 
 Reads /proc only; one run takes a few tens of milliseconds, more with many
-large processes (smaps_rollup walks each one's mappings). Runs only while the
-popup is open.
+large processes (smaps_rollup walks each one's mappings). Runs while the popup
+is open, and once for the names in a warning.
 """
 import json
 import os
@@ -88,7 +89,7 @@ def open_process(pid, proc="/proc"):
     return os.open(os.path.join(proc, str(pid)), os.O_RDONLY | os.O_DIRECTORY)
 
 
-def collect(proc="/proc"):
+def collect(proc="/proc", by="rss"):
     groups = {}
     for pid in os.listdir(proc):
         if not pid.isdigit():
@@ -119,7 +120,7 @@ def collect(proc="/proc"):
         g["count"] += 1
         if start is not None:
             g["ids"].append("%s:%d" % (pid, start))
-    return sorted(groups.values(), key=lambda g: g["rss"], reverse=True)
+    return sorted(groups.values(), key=lambda g: (g[by], g["rss"]), reverse=True)
 
 
 def main(argv):
@@ -127,7 +128,8 @@ def main(argv):
         top = max(1, min(50, int(argv[0]))) if argv else 10
     except ValueError:
         top = 10
-    print(json.dumps({"apps": collect()[:top]}, ensure_ascii=False))
+    by = "swap" if "swap" in argv[1:] else "rss"
+    print(json.dumps({"by": by, "apps": collect(by=by)[:top]}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

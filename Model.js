@@ -310,6 +310,19 @@ function growthPerMinute(name, nowKb, snapshots, nowMs) {
 }
 
 // Growing = at least 30 MB a minute and 50 MB in total.
+// The answer is sorted by swap (apps.py TOP swap): rows show swap first.
+function sortedBySwap(raw) {
+  try { return JSON.parse(String(raw || "")).by === "swap" } catch (e) { return false }
+}
+
+// "Chrome 5.2 GB, node 1.1 GB" for the warning: the heaviest few, leaving out
+// what is too small to be worth closing. "" when there is nothing to name.
+function heaviest(cfg, apps, bySwap, titleOf) {
+  return (apps || []).map(function(a) { return { name: titleOf(a.name), kb: bySwap ? a.swapKb : a.rssKb } })
+    .filter(function(a) { return a.kb >= 200 * 1024 }).slice(0, 3)
+    .map(function(a) { return a.name + " " + formatKb(cfg, a.kb) }).join(", ")
+}
+
 function isGrowing(name, nowKb, snapshots, nowMs) {
   var rate = growthPerMinute(name, nowKb, snapshots, nowMs)
   if (rate < 30 * 1024) return false

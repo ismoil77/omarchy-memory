@@ -92,6 +92,22 @@ class Apps(unittest.TestCase):
             self.assertIn(("code", 90), names)
         self.assertEqual([n for n in names if n[0] != "code"], [("chrome", 250), ("node", 120)])
 
+    def test_by_swap_puts_a_swapped_out_app_first(self):
+        with tempfile.TemporaryDirectory() as root:
+            proc(root, 1, b"big\0", 900, 10)
+            proc(root, 2, b"asleep\0", 20, 700)
+            proc(root, 3, b"mid\0", 500, 10)
+            self.assertEqual([g["name"] for g in apps.collect(root)], ["big", "mid", "asleep"])
+            self.assertEqual([g["name"] for g in apps.collect(root, by="swap")], ["asleep", "big", "mid"])
+
+    def test_the_answer_says_what_it_is_sorted_by(self):
+        import contextlib, io, json
+        for argv, by in ((["5"], "rss"), (["5", "swap"], "swap"), (["swap"], "rss"), ([], "rss")):
+            out = io.StringIO()
+            with mock.patch.object(apps, "collect", lambda by: []), contextlib.redirect_stdout(out):
+                apps.main(argv)
+            self.assertEqual(json.loads(out.getvalue()), {"by": by, "apps": []}, argv)
+
     def test_app_name(self):
         self.assertEqual(apps.app_name(b"/usr/bin/python3\0x.py"), "python3")
         self.assertEqual(apps.app_name(b"php-fpm: pool www"), "php-fpm")
