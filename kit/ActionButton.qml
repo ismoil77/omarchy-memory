@@ -20,7 +20,11 @@ Rectangle {
   property var sizeSamples: []
   signal clicked()
 
-  readonly property color fillColor: primary ? look.accentFill : selected ? look.ink : "transparent"
+  // "Clear" is the hover colour with no alpha, never "transparent" (black with no
+  // alpha): a colour animation from black darkens the button for a moment, as if
+  // pressed, before the hover colour comes in.
+  readonly property color clearFill: Util.alpha(look.surfaceHover, 0)
+  readonly property color fillColor: primary ? look.accentFill : selected ? look.ink : clearFill
   readonly property color labelColor: primary || selected
     ? Qt.color(Contrast.ensure("#ffffff", String(fillColor), 4.5) === "#ffffff" ? "#ffffff" : "#000000")
     : danger ? look.badText : look.ink

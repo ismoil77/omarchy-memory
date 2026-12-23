@@ -42,7 +42,8 @@ Rectangle {
         width: seg.cellOf(modelData)
         height: seg.height - Style.space(4)
         radius: height / 2
-        color: on ? seg.look.accentFill : area.containsMouse ? seg.look.surfaceHover : "transparent"
+        // Not "transparent": fading from black with no alpha flashes dark first (see ActionButton).
+        color: on ? seg.look.accentFill : area.containsMouse ? seg.look.surfaceHover : Util.alpha(seg.look.surfaceHover, 0)
 
         Behavior on color { ColorAnimation { duration: 120 } }
 
