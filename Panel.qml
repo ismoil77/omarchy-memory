@@ -641,9 +641,8 @@ Panel {
               nameSide: Kit.Segmented {
                 id: barSwitch
                 look: skin
-                sample: "00.0G"
                 current: root.display
-                options: Model.SWITCH_MODES.map(function(m) { return { key: m, text: Model.barLabel(m, root.mem) } })
+                options: Model.SWITCH_MODES.map(function(m) { return { key: m, text: Model.barLabel(m, root.mem), sample: m === "percent" ? "00%" : "00.0G" } })
                 onPicked: function(key) { if (key !== root.display) root.saveSettings({ display: key }) }
               }
             }
