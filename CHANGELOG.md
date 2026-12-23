@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.2
+
+- 5 / 10 / 15 switch at once: the list always holds 15 apps and shows as many as you picked, so nothing waits for the next look.
+- Hovering an app or one of its lines no longer moves anything: the size and the Stop button share one slot as wide and tall as the bigger of the two, so the name beside keeps its width.
+- Kit 2.9.1: hovering a button no longer makes it look pressed for a moment.
+
 ## 2.4.1
 
 - The header is straight: the name, the switch and the status share one middle, and every number in the switch has the same room around it.
