@@ -37,6 +37,9 @@ Panel {
   readonly property bool notifyOn: setting("notify", true) !== false
   readonly property var countOptions: [5, 10, 15]
   readonly property int topCount: Math.max(1, Math.min(20, Number(setting("topProcesses", 10)) || 10))
+  // The list always asks for the most rows a preset can show and cuts it here,
+  // so 5 / 10 / 15 switch at once, without waiting for the next look.
+  readonly property int appsFetched: Math.max(topCount, countOptions[countOptions.length - 1])
   // 10 minutes of history at the poll interval.
   readonly property int historySize: Math.max(30, Math.round(600 / pollSeconds))
 
@@ -242,7 +245,7 @@ Panel {
   // ---------- apps (popup only) ----------
   function refreshApps() {
     if (!appsProc.running) {
-      appsProc.command = ["python3", "-I", appsScript, String(topCount)].concat(wantSwap ? ["swap"] : [])
+      appsProc.command = ["python3", "-I", appsScript, String(appsFetched)].concat(wantSwap ? ["swap"] : [])
       appsProc.running = true
     }
   }
@@ -514,7 +517,6 @@ Panel {
 
   function setTopCount(n) {
     saveSettings({ topProcesses: Math.max(1, Math.min(20, Number(n) || 10)) })
-    refreshApps()
   }
 
   // +/- keys walk the 5/10/15 presets.
@@ -881,6 +883,13 @@ Panel {
 
               HoverHandler { onHoveredChanged: root.appsHovered = hovered }
 
+              // The size and the stop button take turns in one slot, as wide and tall as
+              // the bigger of the two: hovering a line swaps them and nothing beside moves.
+              // stopProbe measures the button; it is never shown.
+              readonly property real stopSlotWidth: Math.ceil(Math.max(sizeMetrics.width, stopProbe.implicitWidth))
+              readonly property real stopSlotHeight: Math.ceil(Math.max(sizeMetrics.height + Style.space(4), stopProbe.implicitHeight))
+              Kit.ActionButton { id: stopProbe; visible: false; look: skin; compact: true; danger: true; iconText: "󰅖"; text: root.tr("stop") }
+
               Text {
                 visible: root.apps.length === 0
                 textFormat: Text.PlainText
@@ -891,7 +900,7 @@ Panel {
               }
 
               Repeater {
-                model: root.apps
+                model: root.apps.slice(0, root.topCount)
 
                 // Normal:   [icon] Name ×3 ↑            1.9 GB   (hover: ×)
                 //                  +1.6 GB in swap
@@ -1000,8 +1009,8 @@ Panel {
                       // Normal: the size, or the stop button under the pointer.
                       Item {
                         visible: appItem.killPhase === ""
-                        width: sizeMetrics.width
-                        height: sizeMetrics.height + Style.space(4)
+                        width: appsCard.stopSlotWidth
+                        height: appsCard.stopSlotHeight
 
                         Text {
                           anchors.fill: parent
@@ -1091,7 +1100,7 @@ Panel {
                       required property var modelData
                       readonly property bool armed: root.subArmed === modelData.name
                       width: appRow.width
-                      implicitHeight: sizeMetrics.height + Style.space(8)
+                      implicitHeight: appsCard.stopSlotHeight + Style.space(4)
 
                       HoverHandler { id: subHover }
 
@@ -1131,24 +1140,35 @@ Panel {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: Style.space(6)
 
-                        Text {
-                          visible: !subItem.armed && !subHover.hovered
-                          textFormat: Text.PlainText
-                          text: root.kb(subItem.modelData.rssKb)
-                          color: skin.dim
-                          font.family: skin.fontFamily
-                          font.pixelSize: skin.small
-                          font.features: { "tnum": 1 }
-                        }
+                        Item {
+                          visible: !subItem.armed
+                          width: appsCard.stopSlotWidth
+                          height: appsCard.stopSlotHeight
 
-                        Kit.ActionButton {
-                          look: skin
-                          compact: true
-                          danger: true
-                          visible: subHover.hovered && !subItem.armed
-                          iconText: "󰅖"
-                          text: root.tr("stop")
-                          onClicked: { root.subArmedIds = subItem.modelData.pids; root.subArmed = subItem.modelData.name }
+                          Text {
+                            anchors.fill: parent
+                            visible: !subHover.hovered
+                            horizontalAlignment: Text.AlignRight
+                            verticalAlignment: Text.AlignVCenter
+                            textFormat: Text.PlainText
+                            text: root.kb(subItem.modelData.rssKb)
+                            color: skin.dim
+                            font.family: skin.fontFamily
+                            font.pixelSize: skin.small
+                            font.features: { "tnum": 1 }
+                          }
+
+                          Kit.ActionButton {
+                            look: skin
+                            compact: true
+                            danger: true
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: subHover.hovered
+                            iconText: "󰅖"
+                            text: root.tr("stop")
+                            onClicked: { root.subArmedIds = subItem.modelData.pids; root.subArmed = subItem.modelData.name }
+                          }
                         }
 
                         Kit.ActionButton {
